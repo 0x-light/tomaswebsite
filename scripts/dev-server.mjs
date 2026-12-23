@@ -62,7 +62,9 @@ async function serveMedici(req, res) {
   }
 }
 
-// The picker sends an engraved cover in two sizes; they're saved for /reading.
+// The picker sends an engraved cover in three sizes; they're saved for /reading.
+// Your own images are kept in downloads/covers, which git ignores, so they can
+// be engraved again.
 async function saveCover(req, res) {
   const answer = (status, body) => {
     res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -72,16 +74,22 @@ async function saveCover(req, res) {
   if (!here || req.method !== "POST" || req.headers.origin !== `http://${req.headers.host}`) return answer(403, {});
   try {
     let raw = "";
-    for await (const chunk of req) if ((raw += chunk).length > 500000) return answer(413, {});
-    const { slug, id, big, small } = JSON.parse(raw);
+    for await (const chunk of req) if ((raw += chunk).length > 20000000) return answer(413, {});
+    const { slug, id, big, medium, small, original } = JSON.parse(raw);
     const books = JSON.parse(fs.readFileSync(path.join(ROOT, "data/cover-options.json"), "utf8"));
     if (!Object.hasOwn(books, slug) || !/^[\w-]+$/.test(String(id))) return answer(400, {});
     const png = (url) => Buffer.from(/^data:image\/png;base64,([\w+/=]+)$/.exec(url)[1], "base64");
-    const art = [png(big), png(small)];
+    const art = [png(big), png(medium), png(small)];
     const folder = path.join(ROOT, "public/covers"), list = path.join(ROOT, "data/covers.json");
     fs.mkdirSync(folder, { recursive: true });
     fs.writeFileSync(path.join(folder, `${slug}.png`), art[0]);
-    fs.writeFileSync(path.join(folder, `${slug}-small.png`), art[1]);
+    fs.writeFileSync(path.join(folder, `${slug}-medium.png`), art[1]);
+    fs.writeFileSync(path.join(folder, `${slug}-small.png`), art[2]);
+    if (original) {
+      const kept = path.join(ROOT, "downloads/covers");
+      fs.mkdirSync(kept, { recursive: true });
+      fs.writeFileSync(path.join(kept, `${slug}.png`), png(original));
+    }
     const picks = fs.existsSync(list) ? JSON.parse(fs.readFileSync(list, "utf8")) : {};
     picks[slug] = id;
     fs.writeFileSync(list, JSON.stringify(picks, null, 1) + "\n");

@@ -392,11 +392,11 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--lh) * 5); }
 
 /* ── Covers ── */
 /* A dot of the engraving is always a whole number of pixels, so it stays crisp:
-   the shelf is 80 × 120 dots, a cover 160 × 240. */
+   reading.js picks the engraving that fits the screen. */
 
 .cover { display: block; image-rendering: pixelated; outline: 1px solid currentColor; }
 .covers { display: none; }
-.note .cover { float: left; width: 160px; height: 240px; margin: calc(var(--lh) / 2) 2ch 0 0; }
+.note .cover { float: left; height: 240px; margin: calc(var(--lh) / 2) 2ch 0 0; }
 
 @media (min-width: 1100px) {
   .page--reading {
@@ -408,11 +408,11 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--lh) * 5); }
   .note .cover { display: none; }
   .covers { display: block; position: sticky; top: calc(var(--lh) * 3); align-self: start; }
   .covers__shelf { display: flex; flex-wrap: wrap; gap: 12px; }
-  .covers__shelf .cover { width: 80px; height: 120px; }
-  .covers__shelf > div { cursor: pointer; outline: 0 solid var(--text); outline-offset: 2px; }
-  .covers__shelf > .is-near,
-  .covers__shelf > div:hover { outline-width: 2px; }
-  .covers__front .cover { width: 320px; height: 480px; cursor: pointer; animation: engrave 0.4s steps(24); }
+  .covers__shelf .cover { height: 120px; }
+  .covers__shelf > div { cursor: pointer; }
+  .covers__shelf > .is-near .cover,
+  .covers__shelf > div:hover .cover { outline-width: 2px; }
+  .covers__front .cover { height: 480px; cursor: pointer; animation: engrave 0.4s steps(24); }
 }
 
 /* Printed a few lines at a time, from the top. */

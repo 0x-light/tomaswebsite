@@ -320,8 +320,9 @@
   function drawFlag(proj) {
     var flag = flags && flags.flags[open.code];
     if (!flag || !fill) return;
+    if (typeof flag === "string") flag = flags.flags[open.code] = flagShape(flag, flags.w, flags.h);
     // Whole device pixels per dot, or the fine lines blur.
-    var dpr = canvas.width / size.w, c = Math.max(1, Math.round((size.w < 500 ? 1.34 : 2) * dpr)) / dpr;
+    var dpr = canvas.width / size.w, c = Math.max(1, Math.round((size.w < 500 ? 0.67 : 1) * dpr)) / dpr;
     var w = flags.w * c, h = flags.h * c, wide = Math.ceil(flags.w * fill) * c, pad = globe.cell();
     if (!corner) corner = freeCorner(proj, w + pad, h + pad);
     var x0 = corner.right ? Math.floor((size.w - w - 1) * dpr) / dpr : 1;
@@ -656,9 +657,6 @@
   fetch("/data/flags.json")
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(function (raw) {
-      Object.keys(raw.flags).forEach(function (code) {
-        raw.flags[code] = flagShape(raw.flags[code], raw.w, raw.h);
-      });
       flags = raw;
       wake();
     })

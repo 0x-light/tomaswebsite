@@ -9,8 +9,9 @@ Writes data/flags.json: a bitmap per flag, for scripts/travels.js to draw.
 Colours become the patterns engravers used for them (the Petra Sancta system):
 red upright lines, blue level lines, green slanted, orange slanted the other
 way, yellow dots, black solid, white blank. Every area gets an outline, and
-stars and emblems too small to hold a pattern are inked solid. The most
-intricate emblems are drawn by hand in flag_crests.py.
+stars and emblems too small to hold a pattern are inked solid. Coats of arms
+and the like, listed in flag_crests.py, are engraved from the artwork itself;
+the Vatican's is redrawn there.
 """
 
 import base64
@@ -21,32 +22,34 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from flag_crests import CRESTS, FROM_SCRATCH, crest, plain  # noqa: E402
+from flag_crests import ART, DRAWN, FROM_SCRATCH  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-W, H = 96, 72
-SCALE = 640 / W
+W, H = 192, 144
+UNIT = W / 96
+SIDE = 1280
+SCALE = SIDE / W
 NEAR = ((1, 0), (-1, 0), (0, 1), (0, -1))
 
 
 def pixels(svg, folder):
-    """Quick Look draws the flag 640 wide, centred in a square."""
-    subprocess.run(["qlmanage", "-t", "-s", "640", "-o", folder, str(svg)], check=True, capture_output=True)
+    """Quick Look draws the flag SIDE wide, centred in a square."""
+    subprocess.run(["qlmanage", "-t", "-s", str(SIDE), "-o", folder, str(svg)], check=True, capture_output=True)
     png, bmp = Path(folder) / (svg.name + ".png"), Path(folder) / (svg.stem + ".bmp")
     subprocess.run(["sips", "-s", "format", "bmp", str(png), "--out", str(bmp)], check=True, capture_output=True)
     raw = bmp.read_bytes()
     start, = struct.unpack_from("<I", raw, 10)
     w, h, _, bits = struct.unpack_from("<iiHH", raw, 18)
-    assert (w, abs(h)) == (640, 640), (svg, w, h)
+    assert (w, abs(h)) == (SIDE, SIDE), (svg, w, h)
     step, stride = bits // 8, (w * bits // 8 + 3) // 4 * 4
 
     def at(x, y):
-        y += 80
-        o = start + (y if h < 0 else 639 - y) * stride + x * step
+        y += SIDE // 8
+        o = start + (y if h < 0 else SIDE - 1 - y) * stride + x * step
         return raw[o + 2], raw[o + 1], raw[o]
     return at
 
@@ -123,17 +126,24 @@ def pattern(k, x, y):
     }[k]
 
 
-def engrave(grid):
+def engrave(grid, corner_flag=False):
     ink = [pattern(k, i % W, i // W) for i, k in enumerate(grid)]
     emblems = []
     for k, area in regions(grid):
         xs, ys = [x for x, _ in area], [y for _, y in area]
         small = max(max(xs) - min(xs), max(ys) - min(ys)) < W * 0.5
         edge = min(xs) == 0 or min(ys) == 0 or max(xs) == W - 1 or max(ys) == H - 1
-        if k == "k" or edge or not small or (len(area) > 150 and depth(area) > 3):
+        # Nothing in the corner Union Jacks is an emblem either.
+        if corner_flag and max(xs) <= W // 2 + 1 and max(ys) <= H // 2 + 1:
+            continue
+        # Bigger stars and crescents, always white or yellow, are still solid.
+        if k in "wy" and small and not edge and depth(area) <= 6 * UNIT:
+            emblems.append((k, area))
+            continue
+        if k == "k" or edge or not small or (len(area) > 150 * UNIT ** 2 and depth(area) > 3 * UNIT):
             continue
         # The blue wedges of a small Union Jack aren't emblems. India's wheel is.
-        if k == "b" and depth(area) > 2:
+        if k == "b" and depth(area) > 2 * UNIT:
             continue
         emblems.append((k, area))
     done = set().union(*(area for _, area in emblems)) if emblems else set()
@@ -168,27 +178,107 @@ def engrave(grid):
     return ink
 
 
+def flood(starts, inside):
+    seen, todo = set(starts), list(starts)
+    while todo:
+        x, y = todo.pop()
+        for dx, dy in NEAR:
+            n = (x + dx, y + dy)
+            if n not in seen and n in inside:
+                seen.add(n)
+                todo.append(n)
+    return seen
+
+
+def find_art(code, at):
+    """The cells an emblem covers, and the average colour of each."""
+    (x0, y0, x1, y1), behind = ART[code]
+    box = {(x, y) for y in range(int(y0 * UNIT), int(y1 * UNIT)) for x in range(int(x0 * UNIT), int(x1 * UNIT))}
+    steps = [(i + 0.5) / 5 for i in range(5)]
+    colour = {
+        (x, y): [sum(v) / 25 for v in zip(*(at(int((x + i) * SCALE), int((y + j) * SCALE)) for i in steps for j in steps))]
+        for x, y in box
+    }
+    # The exact colours behind it, taken from the most common of each kind.
+    counts = Counter(tuple(round(v) for v in c) for c in colour.values())
+    grounds = [next(c for c, _ in counts.most_common() if letter(c) == k) for k in behind]
+    ground = {n for n, c in colour.items() if any(sum((a - b) ** 2 for a, b in zip(c, g)) < 900 for g in grounds)}
+    if code == "PT":      # the seam where green meets red
+        ground |= {n for n, c in colour.items() if abs(n[0] + 0.5 - 38.4 * UNIT) < 2 and c[2] < 12 and abs(c[1] - (255 - c[0]) * 0.4) < 12}
+    # What the ground can't reach is the emblem; holes in it belong to it.
+    rim = {n for n in ground if any((n[0] + dx, n[1] + dy) not in box for dx, dy in NEAR)}
+    rest, art = box - flood(rim, ground), set()
+    while rest:
+        part = flood([next(iter(rest))], rest)
+        rest -= part
+        # Anything running off the edge is a stripe or a border, not the emblem.
+        if len(part) > 6 and all((x + dx, y + dy) in box for x, y in part for dx, dy in NEAR):
+            art |= part
+    return art, colour
+
+
+def engrave_art(ink, art, colour):
+    """Tones by error diffusion, like the book covers, in a clear margin."""
+    luma = {n: (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) / 255 for n, c in colour.items() if n in art}
+    ranked = sorted(luma.values())
+    lo, hi = ranked[len(ranked) // 50], ranked[-1 - len(ranked) // 50]
+    span = max(hi - lo, 0.2)
+    tone = {n: max(0, min(1, (v - lo) / span)) for n, v in luma.items()}
+    around = [(dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+    sharp = {}
+    for (x, y), v in tone.items():
+        near = [tone[n] for n in ((x + dx, y + dy) for dx, dy in around) if n in tone]
+        sharp[x, y] = v + (v - sum(near) / len(near)) * 1.2
+    for x, y in art:
+        for dx in range(-2, 3):
+            for dy in range(-2, 3):
+                if (x + dx, y + dy) not in art and 0 <= x + dx < W and 0 <= y + dy < H:
+                    ink[(y + dy) * W + x + dx] = False
+    for x, y in sorted(art, key=lambda n: (n[1], n[0])):
+        if any((x + dx, y + dy) not in art for dx, dy in NEAR):
+            ink[y * W + x] = True      # a line round the outside
+            continue
+        v = sharp[x, y]
+        blank = v > 0.5
+        ink[y * W + x] = not blank
+        e = max(-0.5, min(0.5, v - blank))
+        for dx, dy, share in ((1, 0, 7), (-1, 1, 3), (0, 1, 5), (1, 1, 1)):
+            if (x + dx, y + dy) in sharp:
+                sharp[x + dx, y + dy] += e * share / 16
+
+
 def convert(source):
     if source in FROM_SCRATCH:
-        code, grid = source, "w" * (W * H)
+        code, art = source, None
+        grid = [FROM_SCRATCH[code]((i % W + 0.5) / UNIT, (i // W + 0.5) / UNIT) for i in range(W * H)]
     else:
         code = source.stem.upper()
         with tempfile.TemporaryDirectory() as tmp:
-            grid = letters(pixels(source, tmp))
-    if code in CRESTS:
-        grid = [plain(code, i % W, i // W, k) for i, k in enumerate(grid)]
-    ink = engrave(grid)
-    if code in CRESTS:
-        for (x, y), on in crest(code).items():
-            if 0 <= x < W and 0 <= y < H:
-                ink[y * W + x] = on
+            at = pixels(source, tmp)
+        grid = letters(at)
+        art = find_art(code, at) if code in ART else None
+    if art:
+        # Lay the ground over it first, so nothing of it is engraved twice.
+        behind = ART[code][1]
+        for x, y in sorted(art[0]):
+            grid[y * W + x] = behind[0]
+        if code == "PT":
+            for x, y in art[0]:
+                grid[y * W + x] = "g" if x < 38.4 * UNIT else "r"
+    if code in DRAWN:      # the bare flag, with the drawing laid over it
+        grid = ["y" if i % W < W // 2 else "w" for i in range(W * H)]
+    ink = engrave(grid, code in ("AU", "FJ", "NZ"))
+    if art:
+        engrave_art(ink, *art)
+    for (x, y), on in (DRAWN[code]() if code in DRAWN else {}).items():
+        ink[y * W + x] = on
     data = bytes(sum(ink[i + b] << (7 - b) for b in range(8)) for i in range(0, W * H, 8))
     return code, base64.b64encode(data).decode()
 
 
 def main(folder):
-    with ThreadPoolExecutor(6) as pool:
-        flags = dict(pool.map(convert, sorted(Path(folder).glob("*.svg")) + FROM_SCRATCH))
+    with ProcessPoolExecutor(6) as pool:
+        flags = dict(pool.map(convert, sorted(Path(folder).glob("*.svg")) + list(FROM_SCRATCH)))
     out = ROOT / "data/flags.json"
     out.write_text(json.dumps({"w": W, "h": H, "flags": flags}, separators=(",", ":")))
     print("wrote", out.relative_to(ROOT), len(flags), "flags,", out.stat().st_size, "bytes")

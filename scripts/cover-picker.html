@@ -17,10 +17,9 @@
     .books td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .head { display: flex; flex-wrap: wrap; gap: 0 3ch; justify-content: space-between; margin-bottom: var(--lh); }
     .grid { display: flex; flex-wrap: wrap; gap: var(--lh) 2ch; }
-    .tile { position: relative; width: 168px; padding: 4px; }
-    .tile canvas, .tile img { display: block; width: 160px; height: 240px; }
-    .tile canvas { image-rendering: pixelated; }
-    .tile img { position: absolute; left: 4px; top: 4px; object-fit: cover; visibility: hidden; }
+    .tile { position: relative; padding: 4px; }
+    .tile canvas { display: block; image-rendering: pixelated; }
+    .tile img { position: absolute; left: 4px; top: 4px; height: 240px; object-fit: contain; object-position: bottom; background: var(--bg); visibility: hidden; }
     .tile:hover img, .grid.is-original .tile img { visibility: visible; }
     .grid.is-original .tile:hover img { visibility: hidden; }
     .tile span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -50,7 +49,7 @@
 (function () {
   "use strict";
   var $ = function (s) { return document.querySelector(s); };
-  var BIG = [160, 240], SMALL = [80, 120];
+  var BIG = 4, MEDIUM = 2, SMALL = 1;      // times 120 dots tall
   var books, slugs, picks, current, loaded = {}, own = {};
 
   // ── Engraving ──
@@ -67,14 +66,16 @@
     return (x + y) % 3 === 0 ? 1 : -0.5;
   }
 
-  function engrave(img, size) {
-    var w = size[0], h = size[1], c = document.createElement("canvas");
+  // The whole cover, never cropped: one height for all, each its own width. Rounding happens at the
+  // smallest size, so the three are exact multiples of each other.
+  function engrave(img, times) {
+    var iw = img.naturalWidth, ih = img.naturalHeight, k = Math.min(120 / iw, 120 / ih);
+    var w = Math.round(iw * k) * times, h = Math.round(ih * k) * times, c = document.createElement("canvas");
     c.width = w; c.height = h;
     var g = c.getContext("2d", { willReadFrequently: true });
-    var iw = img.naturalWidth, ih = img.naturalHeight, k = Math.min(iw / w, ih / h);
     g.imageSmoothingQuality = "high";
     g.fillStyle = "#fff"; g.fillRect(0, 0, w, h);
-    g.drawImage(img, (iw - w * k) / 2, (ih - h * k) / 2, w * k, h * k, 0, 0, w, h);
+    g.drawImage(img, 0, 0, w, h);
     var data = g.getImageData(0, 0, w, h), px = data.data, n = w * h, lum = new Float32Array(n), i, x, y;
     for (i = 0; i < n; i++) lum[i] = (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11) / 255;
     var sorted = Float32Array.from(lum).sort(), lo = sorted[Math.floor(n * 0.02)], hi = Math.max(sorted[Math.floor(n * 0.98)], lo + 0.15);
@@ -162,14 +163,16 @@
     tile.type = "button"; tile.className = "tile"; tile.dataset.id = item.id;
     tile.classList.toggle("is-picked", picks[current] === item.id);
     tile.setAttribute("aria-label", item.label);
-    var art = engrave(item.img, BIG), c = document.createElement("canvas");
-    c.width = BIG[0]; c.height = BIG[1];
+    var art = engrave(item.img, MEDIUM), c = document.createElement("canvas");
+    c.width = art.width; c.height = art.height;
+    c.style.marginTop = 240 - art.height + "px";      // stands on the same line as the rest
+    tile.style.width = Math.max(96, art.width) + 8 + "px"; item.img.style.width = art.width + "px";
     var g = c.getContext("2d"), cs = getComputedStyle(document.documentElement);
     var a = cs.color, b = getComputedStyle(document.body).backgroundColor;
     var luma = function (s) { var v = s.match(/[\d.]+/g).map(Number); return v[0] * 0.3 + v[1] * 0.59 + v[2] * 0.11; };
     var dark = luma(a) > luma(b);
-    g.drawImage(art, 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = dark ? b : a; g.fillRect(0, 0, 160, 240);
-    g.globalCompositeOperation = "destination-over"; g.fillStyle = dark ? a : b; g.fillRect(0, 0, 160, 240);
+    g.drawImage(art, 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = dark ? b : a; g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = "destination-over"; g.fillStyle = dark ? a : b; g.fillRect(0, 0, c.width, c.height);
     var label = document.createElement("span"); label.textContent = item.label;
     item.img.alt = "";
     tile.append(c, item.img, label);
@@ -177,12 +180,19 @@
     $(".js-grid")[first ? "prepend" : "append"](tile);
   }
 
+  function copy(img) {
+    var c = document.createElement("canvas"), k = Math.min(1, 1500 / img.naturalHeight);
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL();
+  }
+
   function pick(item) {
     var slug = current;
     $(".js-status").textContent = "Saving";
     fetch("/__covers__/save", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ slug: slug, id: item.id, big: engrave(item.img, BIG).toDataURL(), small: engrave(item.img, SMALL).toDataURL() })
+      body: JSON.stringify({ slug: slug, id: item.id, original: item.own && copy(item.img), big: engrave(item.img, BIG).toDataURL(), medium: engrave(item.img, MEDIUM).toDataURL(), small: engrave(item.img, SMALL).toDataURL() })
     }).then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (all) {
       picks = all;
       var after = slugs.slice(slugs.indexOf(slug) + 1).concat(slugs).filter(function (s) { return !picks[s]; })[0];
@@ -226,7 +236,7 @@
     if (!file || file.type.indexOf("image/") !== 0) return;
     fetchImage(URL.createObjectURL(file)).then(function (img) {
       if (!img) return;
-      var item = { id: "own-" + Date.now(), img: img, mark: print(img), label: "Your image" };
+      var item = { id: "own-" + Date.now(), img: img, mark: print(img), label: "Your image", own: true };
       loaded[current].items.unshift(item);
       add(item, true); status();
     });

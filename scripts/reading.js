@@ -9,6 +9,7 @@
   var tbody = document.querySelector(".tbl--books tbody"), page = document.querySelector(".page--reading");
   if (!tbody || !page) return;
 
+  var ENGRAVING = 2;      // raise it when every cover is engraved anew, so browsers fetch them again
   var ink, paper, art = [];     // every canvas on the page, with its picture
 
   function luma(rgb) {
@@ -31,14 +32,23 @@
     g.fillStyle = ink; g.fillRect(0, 0, c.width, c.height);
     g.globalCompositeOperation = "destination-over";
     g.fillStyle = paper; g.fillRect(0, 0, c.width, c.height);
+    c.style.width = c.width / c.height * it.tall + "px";
   }
 
-  function cover(row, id, small) {
+  // The finest engraving whose dots are a whole number of this screen's pixels.
+  function size(tall) {
+    var real = tall * (window.devicePixelRatio || 1);
+    return [[480, ""], [240, "-medium"]].filter(function (s) { return real % s[0] === 0; }).concat([[120, "-small"]])[0];
+  }
+
+  function cover(row, id, tall) {
     var it = { canvas: document.createElement("canvas"), img: new Image() };
     it.canvas.className = "cover";
-    it.canvas.width = small ? 80 : 160; it.canvas.height = small ? 120 : 240;
+    var fit = size(tall);
+    it.canvas.width = fit[0] / 1.5; it.canvas.height = fit[0];
+    it.tall = tall;
     it.img.onload = function () { paint(it); };
-    it.img.src = "/public/covers/" + row.dataset.slug + (small ? "-small" : "") + ".png?v=" + id;
+    it.img.src = "/public/covers/" + row.dataset.slug + fit[1] + ".png?v=" + ENGRAVING + "-" + id;
     art.push(it);
     return it.canvas;
   }
@@ -58,7 +68,7 @@
     rows.forEach(function (row) {
       var spot = document.createElement("div");
       spot.title = row.dataset.title;
-      spot.append(cover(row, picks[row.dataset.slug], true));
+      spot.append(cover(row, picks[row.dataset.slug], 120));
       spot.addEventListener("click", function () { open(row); });
       spot.addEventListener("mouseenter", function () { row.classList.add("is-near"); });
       spot.addEventListener("mouseleave", function () { row.classList.remove("is-near"); });
@@ -82,8 +92,8 @@
       front.textContent = "";
       if (!id) return;
       if (!row.big) {
-        row.big = cover(row, id);
-        var cell = row.nextElementSibling.firstElementChild, copy = cover(row, id);
+        row.big = cover(row, id, 480);
+        var cell = row.nextElementSibling.firstElementChild, copy = cover(row, id, 240);
         copy.setAttribute("aria-hidden", "true");
         cell.prepend(copy);
       }
