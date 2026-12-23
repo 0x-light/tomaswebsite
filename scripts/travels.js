@@ -164,18 +164,42 @@
     var f = proj.frame(), at = { lon: 0, lat: 0 };
     var g = cells(proj), c = g.c, nx = g.nx, ny = g.ny, ox = g.ox, oy = g.oy, gap = g.gap;
     var paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D(), new Path2D()];
-    var dot = c > 3 ? 1.5 : 1, met = {}, x, y, i, j;
+    var dot = c > 3 ? 1.5 : 1, met = {}, ids = new Uint8Array(nx * ny), x, y, i, j;
+    // How far a cell steps back from a border, in whole device pixels.
+    var dpr = canvas.width / size.w, back = Math.max(1, Math.round(c * 0.2 * dpr)) / dpr;
 
     // The open country fills in from where the route lands.
     var land = open && fill < 1 ? proj.to(way(proj).end.lon, way(proj).end.lat, f) : null;
     var spread = land && fill * (open.reach * 2 + 3) * RAD * (f.r || f.k);
 
-    function put(lv, i, j) {
+    // Whether the next cell is another country that would otherwise blend in.
+    function border(id, i, j) {
+      var n = i >= 0 && j >= 0 && i < nx && j < ny && ids[j * nx + i];
+      return n && n !== id && level[n] === level[id];
+    }
+
+    function put(id, i, j) {
+      var lv = level[id];
       x = ox + i * c; y = oy + j * c;
       if (lv === 3 && land && !(fill > 0 && Math.hypot(x - land.x, y - land.y) < spread)) lv = 2;
       if (lv < 2) paths[lv].rect(x + (c - dot) / 2, y + (c - dot) / 2, dot, dot);
-      else if (lv === 3) paths[3].rect(x, y, c, c);
-      else paths[lv].rect(x + gap / 2, y + gap / 2, c - gap, c - gap);
+      else {
+        var edge = lv === 3 ? 0 : gap / 2;
+        var L = border(id, i - 1, j), R = border(id, i + 1, j), T = border(id, i, j - 1), B = border(id, i, j + 1);
+        var l = x + (L ? back : edge), r = x + c - (R ? back : edge);
+        var t = y + (T ? back : edge), b = y + c - (B ? back : edge), p = paths[lv];
+        // Where a border turns around this cell, its corner steps back too, or
+        // the line would look rounded.
+        p.moveTo(l, t);
+        if (!L && !T && border(id, i - 1, j - 1)) { p.moveTo(l, y + back); p.lineTo(x + back, y + back); p.lineTo(x + back, t); }
+        if (!R && !T && border(id, i + 1, j - 1)) { p.lineTo(x + c - back, t); p.lineTo(x + c - back, y + back); p.lineTo(r, y + back); }
+        else p.lineTo(r, t);
+        if (!R && !B && border(id, i + 1, j + 1)) { p.lineTo(r, y + c - back); p.lineTo(x + c - back, y + c - back); p.lineTo(x + c - back, b); }
+        else p.lineTo(r, b);
+        if (!L && !B && border(id, i - 1, j + 1)) { p.lineTo(x + back, b); p.lineTo(x + back, y + c - back); p.lineTo(l, y + c - back); }
+        else p.lineTo(l, b);
+        p.closePath();
+      }
     }
 
     for (j = 0; j < ny; j++) {
@@ -184,9 +208,13 @@
         if (!proj.from(ox + (i + 0.5) * c, oy + (j + 0.5) * c, f, at)) continue;
         var id = idAt(at.lon, at.lat);
         met[id] = true;
+        ids[j * nx + i] = id;
         // Sea gets a faint dot on the globe, so it reads as a ball.
-        if (id || proj === globe) put(level[id], i, j);
+        if (!id && proj === globe) put(0, i, j);
       }
+    }
+    for (j = 0; j < ny; j++) {
+      for (i = 0; i < nx; i++) if (ids[j * nx + i]) put(ids[j * nx + i], i, j);
     }
 
     // A country smaller than a cell still gets one.
@@ -194,7 +222,7 @@
       if (!k || !k.row || met[id]) return;
       var p = proj.to(k.lon, k.lat, f);
       i = Math.floor((p.x - ox) / c); j = Math.floor((p.y - oy) / c);
-      if (p.seen && i >= 0 && j >= 0 && i < nx && j < ny) put(level[id], i, j);
+      if (p.seen && i >= 0 && j >= 0 && i < nx && j < ny) put(id, i, j);
     });
 
     ctx.fillStyle = colors.text;
