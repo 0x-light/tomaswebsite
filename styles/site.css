@@ -483,17 +483,18 @@ kbd {
 .covers__what { height: var(--lh); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 .spot { position: relative; cursor: pointer; }
-.spot .mark {
+.spot__marks {
   position: absolute;
   top: 0;
   right: 0;
-  box-sizing: content-box;
-  margin: 0;
+  display: flex;
+  gap: 4px;
   padding: 3px;
   background: var(--text);
   color: var(--bg);
   outline: 1px solid currentColor;
 }
+.spot .mark { margin: 0; }
 .spot.is-near .cover { outline-width: 2px; }
 @media (hover: hover) { .spot:hover .cover { outline-width: 2px; } }
 

@@ -1,7 +1,8 @@
 // Covers for /library, engraved in one colour by scripts/engrave.py or the cover
-// picker (scripts/cover-picker.html). They stand on a shelf, favourites first and
-// starred: beside the table on wide screens, and above it on small ones, in rows
-// you swipe along. Opening a book puts its cover there, large, and kept in view.
+// picker (scripts/cover-picker.html). They stand on a shelf, the one I'm reading first,
+// then favourites, with the icons they have in the table: beside it on wide screens,
+// and above it on small ones, in rows you swipe along. Opening a book puts its cover
+// there, large, and kept in view.
 
 (function () {
   "use strict";
@@ -84,7 +85,14 @@
       spot.className = "spot";
       spot.title = row.dataset.title;
       spot.append(cover(row, picks[row.dataset.slug], TALL, true));
-      if ("favourite" in row.dataset) spot.append(row.querySelector(".mark:last-child").cloneNode(true));
+      // The same icons as in the table: reading or read, and the star.
+      var icons = row.querySelectorAll("svg.mark");
+      if (icons.length) {
+        var tag = document.createElement("div");
+        tag.className = "spot__marks";
+        icons.forEach(function (icon) { tag.append(icon.cloneNode(true)); });
+        spot.append(tag);
+      }
       spot.addEventListener("click", function () { open(row); });
       spot.addEventListener("mouseenter", function () { row.classList.add("is-near"); });
       spot.addEventListener("mouseleave", function () { row.classList.remove("is-near"); });
@@ -103,10 +111,10 @@
       return n + (n === 1 ? " book" : " books");
     }
 
-    // Favourites first, then the table's order and filter.
+    // The one I'm reading, then favourites, then the table's order and filter.
     function arrange() {
       var shown = rows.filter(function (r) { return !r.hidden; }).sort(function (a, b) {
-        return ("favourite" in b.dataset) - ("favourite" in a.dataset) || a.rowIndex - b.rowIndex;
+        return ("reading" in b.dataset) - ("reading" in a.dataset) || ("favourite" in b.dataset) - ("favourite" in a.dataset) || a.rowIndex - b.rowIndex;
       });
       what.textContent = many();
       count = lines();

@@ -531,21 +531,21 @@ def book_year(year):
     return f"{-year} BC" if year < 0 else f"{year} AD" if year < 1000 else str(year)
 
 
-# Icons, a dot to the pixel. In the Library: a clock for the book I'm reading, a closed
+# Icons, a dot to the pixel. In the Library: a bookmark for the book I'm reading, a closed
 # one for books I've read, and a star for favourites.
 MARKS = {
     "reading": """
-...#####...
-..#.....#..
-.#...#...#.
-#....#....#
-#....#....#
-#....###..#
-#.........#
-#.........#
-.#.......#.
-..#.....#..
-...#####...""",
+.#########.
+.#########.
+.#########.
+.#########.
+.#########.
+.#########.
+.#########.
+.####.####.
+.###...###.
+.##.....##.
+.#.......#.""",
     "read": """
 .#########.
 .##.######.
@@ -600,7 +600,7 @@ def books_table():
         marks = (pixels(state) if state else '<span class="mark"></span>') + (pixels("favourite") if star else "")
         mark = f'<span class="marks" title="{says}" aria-hidden="true">{marks}</span><span class="sr-only">{says}</span>' if says else ""
         rows.append(
-            f'<tr class="row xrow" data-slug="{s}" data-i="{i}" data-year="{year or ""}" data-title="{e(title)}" data-author="{e(author)}"{size}{" data-read" if read else ""}{" data-favourite" if star else ""}>'
+            f'<tr class="row xrow" data-slug="{s}" data-i="{i}" data-year="{year or ""}" data-title="{e(title)}" data-author="{e(author)}"{size}{" data-reading" if state == "reading" else ""}{" data-read" if read else ""}{" data-favourite" if star else ""}>'
             f"<td>{book_year(year)}</td>"
             f'<td><button class="xrow__toggle" type="button" aria-expanded="false" aria-controls="book-{s}">{e(title)}<span class="by"> by {e(author)}</span></button></td>'
             f'<td class="col-author">{e(author)}</td>'
