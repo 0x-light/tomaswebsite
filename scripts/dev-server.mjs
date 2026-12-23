@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Local server that behaves like the Cloudflare Pages deployment:
-// clean URLs (/work → work.html), 404.html for missing pages, and the
-// Medici helper at /__medici__ running the same function that's deployed.
+// clean URLs (/work → work.html), _redirects, 404.html for missing pages, and
+// the Medici helper at /__medici__ running the same function that's deployed.
 // It also has the book cover picker, at /__covers__, which only exists here.
 //
 //   node scripts/dev-server.mjs            # http://localhost:4173
@@ -16,6 +16,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.PORT) || 4173;
 
 const { onRequest: medici } = await import(pathToFileURL(path.join(ROOT, "functions/__medici__/[path].js")).href);
+
+const REDIRECTS = fs.readFileSync(path.join(ROOT, "_redirects"), "utf8").trim().split("\n").map((line) => line.split(/\s+/));
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -62,7 +64,7 @@ async function serveMedici(req, res) {
   }
 }
 
-// The picker sends an engraved cover in three sizes; they're saved for /reading.
+// The picker sends an engraved cover in three sizes; they're saved for /library.
 // Your own images are kept in downloads/covers, which git ignores, so they can
 // be engraved again.
 async function saveCover(req, res) {
@@ -109,6 +111,13 @@ http.createServer((req, res) => {
 
   if (pathname === "/__covers__") return sendFile(res, 200, path.join(ROOT, "scripts/cover-picker.html"));
   if (pathname === "/__covers__/save") return void saveCover(req, res);
+
+  const moved = REDIRECTS.find(([from]) => from === pathname);
+  if (moved) {
+    res.writeHead(Number(moved[2]) || 302, { location: moved[1] });
+    res.end();
+    return;
+  }
 
   if (pathname.endsWith("/")) pathname += "index.html";
   const file = path.join(ROOT, path.normalize(pathname));

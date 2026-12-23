@@ -6,7 +6,7 @@
 
   var root = document.documentElement;
   var EMAIL = "tomas@palmeirim.com";
-  var PAGES = ["/", "/work", "/reading", "/travels", "/contact"];
+  var PAGES = ["/", "/work", "/library", "/travels", "/contact"];
 
   function fold(s) {
     return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/’/g, "'");
@@ -131,7 +131,7 @@
     });
   });
 
-  // Open the row named in the URL, e.g. /reading#the-trial.
+  // Open the row named in the URL, e.g. /library#the-trial.
   function openFromHash() {
     var slug = decodeURIComponent(location.hash.slice(1));
     if (!slug) return;
@@ -152,7 +152,7 @@
     setHash("");
   });
 
-  // ── Reading and Travels: sort ──
+  // ── Library and Travels: sort ──
 
   var sortable = $(".js-sortable");
   var lastName = function (a) { var p = a.split(" "); return p[p.length - 1]; };
@@ -160,7 +160,7 @@
 
   var SORTS = {
     shelf: function (a, b) { return a.dataset.i - b.dataset.i; },
-    year: function (a, b) { return a.dataset.year - b.dataset.year; },
+    year: function (a, b) { return (a.dataset.year || 9999) - (b.dataset.year || 9999); },     // unknown ones go last
     title: function (a, b) { return bare(a.dataset.title).localeCompare(bare(b.dataset.title)); },
     author: function (a, b) { return lastName(a.dataset.author).localeCompare(lastName(b.dataset.author)); },
     name: function (a, b) { return a.dataset.name.localeCompare(b.dataset.name); },
@@ -182,22 +182,31 @@
 
   // ── Filter ──
   // / shows a filter line above the table; typing narrows the rows, Esc clears.
+  // The library can also show only the books I've read.
 
   var filter = $(".js-filter");
   var filterInput = filter && $(".filter__input", filter);
-  var filterTable = filter && $(".js-xtable", filter.parentNode);
+  var filterTable = filter && $(".js-xtable", filter.parentNode), only = "";
 
   function applyFilter() {
     var q = fold(filterInput.value.trim()), shown = 0;
     $$(".xrow", filterTable).forEach(function (row) {
       var note = row.nextElementSibling;
-      var hit = !q || fold(row.textContent + " " + note.textContent).indexOf(q) !== -1;
+      var hit = (!only || only in row.dataset) && (!q || fold(row.textContent + " " + note.textContent).indexOf(q) !== -1);
       if (!hit && row.classList.contains("is-open")) toggleRow(row, false);
       row.hidden = !hit;
       if (hit) shown += 1;
     });
     $(".js-empty", filter.parentNode).hidden = shown > 0;
   }
+
+  $$(".sort [data-show]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      $$(".sort [data-show]").forEach(function (b) { b.setAttribute("aria-checked", String(b === btn)); });
+      only = btn.dataset.show;
+      applyFilter();
+    });
+  });
 
   function openFilter() {
     if (!filter) return false;

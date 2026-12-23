@@ -185,7 +185,7 @@
   canvas.addEventListener("pointercancel", function () { drag = null; });
 
   // ── The book ──
-  // Engravings are always dark on light, see reading.js.
+  // Engravings are always dark on light, see library.js.
 
   function tint(g, w, h) {
     g.globalCompositeOperation = "source-in";

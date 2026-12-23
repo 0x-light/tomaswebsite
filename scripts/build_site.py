@@ -5,7 +5,7 @@ Edit the lists (projects, books) or a page's copy here, then run:
 
     python3 scripts/build_site.py
 
-It writes index.html, work.html, reading.html, travels.html, contact.html, the Dia pages,
+It writes index.html, work.html, library.html, travels.html, contact.html, the Dia pages,
 medici.html, and 404.html at the repo root. Styles live in styles/site.css,
 behaviour in scripts/site.js. The writing/ pages are not generated.
 """
@@ -44,6 +44,7 @@ PROJECTS = [
 ]
 
 READING_NOW = "The Unconsoled"
+# The books I've read, and the one I'm reading. The rest are in OWNED.
 BOOKS = [
     # title, year, author, note
     ("The Unconsoled", 1995, "Kazuo Ishiguro", "A famous pianist arrives in a Central European city to give a concert, with no memory of what he has agreed to."),
@@ -53,7 +54,7 @@ BOOKS = [
     ("The Remains of the Day", 1989, "Kazuo Ishiguro", "An English butler drives across the country and looks back on decades of service to a lord whose politics he never questioned."),
     ("The Invisible Man", 1897, "H. G. Wells", "A scientist arrives in a Sussex village wrapped in bandages. He has made himself invisible and cannot undo it."),
     ("Butcher's Crossing", 1960, "John Williams", "A young Harvard dropout joins a buffalo hunting expedition into the Colorado wilderness."),
-    ("Under the Glacier", 1968, "Halldor Laxness", "A young emissary is sent to investigate a pastor who has stopped performing his duties in a remote Icelandic village."),
+    ("Under the Glacier", 1968, "Halldór Laxness", "A young emissary is sent to investigate a pastor who has stopped performing his duties in a remote Icelandic village."),
     ("There Is No Antimemetics Division", 2020, "qntm", "A division that fights things you can't remember."),
     ("Augustus", 1972, "John Williams", "The life of Rome's first emperor told through letters, memoirs, and documents."),
     ("Vol de Nuit", 1931, "Antoine de Saint-Exupéry", "Night mail flights over the Andes."),
@@ -68,10 +69,223 @@ BOOKS = [
     ("The Pearl", 1947, "John Steinbeck", "A poor diver discovers an enormous pearl and dreams of a better life."),
     ("The Lost World", 1912, "Arthur Conan Doyle", "An expedition to a South American plateau discovers a land where prehistoric creatures still roam."),
     ("Brave New World", 1932, "Aldous Huxley", "A future where humans are engineered for contentment, conditioned from birth to accept their place."),
-    ("Blindness", 1995, "Jose Saramago", "A city is struck by an epidemic of white blindness. As the afflicted are quarantined, society unravels. One woman, inexplicably, can still see."),
+    ("Blindness", 1995, "José Saramago", "A city is struck by an epidemic of white blindness. As the afflicted are quarantined, society unravels. One woman, inexplicably, can still see."),
     ("Tales of the Unexpected", 1979, "Roald Dahl", "Short stories with twist endings. Dahl's adult fiction."),
     ("The New York Trilogy", 1987, "Paul Auster", "Three interlocking detective stories where the investigations turn inward."),
     ("Mahlangeni", 1994, "Kobie Kruger", "A game ranger's wife recounts two decades living in Kruger National Park. Lions at the door, orphaned animals raised by hand."),
+]
+
+# These stand first on the shelf, with a star. Any title in the library can be here.
+FAVOURITES = {b[0] for b in BOOKS} - {READING_NOW}
+
+# The rest of the library, in the order it stands on the shelves. The year is
+# when the book first came out: below zero is BC, None is unknown. When you've
+# read one, move it to BOOKS and give it a note.
+OWNED = [
+    # title, year, author
+    ("Mr Five Per Cent", 2019, "Jonathan Conlin"),
+    ("Necronomicon: The Best Weird Tales", 2008, "H. P. Lovecraft"),
+    ("Orbital Shadows", None, "Paul Wrighter"),
+    ("The Diversity of Life", 1992, "Edward O. Wilson"),
+    ("Selected Short Stories", 1962, "William Faulkner"),
+    ("The Complete Adventures of Charlie and Mr Willy Wonka", 1978, "Roald Dahl"),
+    ("The Book of Illusions", 2002, "Paul Auster"),
+    ("A View from the Bridge / All My Sons", 1955, "Arthur Miller"),
+    ("On the Road", 1957, "Jack Kerouac"),
+    ("The Time Machine", 1895, "H. G. Wells"),
+    ("Unqualified Reservations, Volume 1", 2023, "Curtis Yarvin"),
+    ("Solaris", 1961, "Stanisław Lem"),
+    ("Timbuktu", 1999, "Paul Auster"),
+    ("Death of a Salesman", 1949, "Arthur Miller"),
+    ("The Grapes of Wrath", 1939, "John Steinbeck"),
+    ("A Sport and a Pastime", 1967, "James Salter"),
+    ("The Three-Body Problem", 2008, "Cixin Liu"),
+    ("The Dark Forest", 2008, "Cixin Liu"),
+    ("Death's End", 2010, "Cixin Liu"),
+    ("Atomic Habits", 2018, "James Clear"),
+    ("Smarter Faster Better", 2016, "Charles Duhigg"),
+    ("The Shadow of the Wind", 2001, "Carlos Ruiz Zafón"),
+    ("Nuclear War", 2024, "Annie Jacobsen"),
+    ("In Patagonia", 1977, "Bruce Chatwin"),
+    ("A Tale of Two Cities", 1859, "Charles Dickens"),
+    ("The Sagas of Icelanders", 2000, "Various"),
+    ("The Collected Stories", 1995, "Ernest Hemingway"),
+    ("Moby-Dick", 1851, "Herman Melville"),
+    ("Remembrance of Things Past, Volume 3", 1927, "Marcel Proust"),
+    ("For Whom the Bell Tolls", 1940, "Ernest Hemingway"),
+    ("The Divine Comedy", 1321, "Dante Alighieri"),
+    ("Atlas Shrugged", 1957, "Ayn Rand"),
+    ("The Magic Mountain", 1924, "Thomas Mann"),
+    ("The Feast of the Goat", 2000, "Mario Vargas Llosa"),
+    ("Oracle Night", 2003, "Paul Auster"),
+    ("Antifragile", 2012, "Nassim Nicholas Taleb"),
+    ("The Club of Queer Trades", 1905, "G. K. Chesterton"),
+    ("The Snow Leopard", 1978, "Peter Matthiessen"),
+    ("Cowboy's Secret Life", 1963, "Joan Walsh Anglund"),
+    ("Patagonia Express", 1995, "Luis Sepúlveda"),
+    ("Siddhartha", 1922, "Hermann Hesse"),
+    ("Field Guide to Mammals of North America", 2006, "Fiona A. Reid"),
+    ("Dubliners", 1914, "James Joyce"),
+    ("The Hobbit", 1937, "J. R. R. Tolkien"),
+    ("The Man Who Was Thursday", 1908, "G. K. Chesterton"),
+    ("Ways of Escape", 1980, "Graham Greene"),
+    ("The Comedians", 1966, "Graham Greene"),
+    ("Meditations on First Philosophy", 1641, "René Descartes"),
+    ("Our Man in Havana", 1958, "Graham Greene"),
+    ("Short Stories", 1946, "Nathaniel Hawthorne"),
+    ("Fictions", 1944, "Jorge Luis Borges"),
+    ("Train Dreams", 2002, "Denis Johnson"),
+    ("A Quiet Place", 1975, "Seichō Matsumoto"),
+    ("Ideologias Políticas", 1964, "Adriano Moreira"),
+    ("Aesop's Fables", -600, "Aesop"),
+    ("Peter Pan", 1911, "J. M. Barrie"),
+    ("Design as Art", 1966, "Bruno Munari"),
+    ("Meditations", 180, "Marcus Aurelius"),
+    ("The Penguin Book of English Short Stories", 1967, "Christopher Dolley"),
+    ("The Great Gatsby", 1925, "F. Scott Fitzgerald"),
+    ("What Am I Doing Here", 1989, "Bruce Chatwin"),
+    ("In Cold Blood", 1966, "Truman Capote"),
+    ("Palmeirim de Inglaterra", 1567, "Francisco de Morais"),
+    ("My Family and Other Animals", 1956, "Gerald Durrell"),
+    ("Liar's Poker", 1989, "Michael Lewis"),
+    ("The Complete Fables", -600, "Aesop"),
+    ("Complete Short Stories", 2005, "Graham Greene"),
+    ("Resurrection", 1899, "Leo Tolstoy"),
+    ("The Inferno", 1314, "Dante Alighieri"),
+    ("Invisible Cities", 1972, "Italo Calvino"),
+    ("Stoner", 1965, "John Williams"),
+    ("The Conquest of New Spain", 1632, "Bernal Díaz del Castillo"),
+    ("Zen and the Art of Motorcycle Maintenance", 1974, "Robert M. Pirsig"),
+    ("Gravity's Rainbow", 1973, "Thomas Pynchon"),
+    ("Extraordinary Popular Delusions and the Madness of Crowds", 1841, "Charles Mackay"),
+    ("The Old Man Who Read Love Stories", 1989, "Luis Sepúlveda"),
+    ("The Complete Calvin and Hobbes", 2005, "Bill Watterson"),
+    ("Nathan Never 94: La dama di ghiaccio", 1999, "Sergio Bonelli Editore"),
+    ("Surely You're Joking, Mr. Feynman!", 1985, "Richard P. Feynman"),
+    ("Rupert of Hentzau", 1898, "Anthony Hope"),
+    ("Devil House", 2022, "John Darnielle"),
+    ("Xenosystems", 2024, "Nick Land"),
+    ("Just Kids", 2010, "Patti Smith"),
+    ("Preface to Plato", 1963, "Eric A. Havelock"),
+    ("Mainstream", 2010, "Frédéric Martel"),
+    ("Journey to the End of the Night", 1932, "Louis-Ferdinand Céline"),
+    ("The Book of Palms", 2010, "Carl Friedrich Philipp von Martius"),
+    ("Bosch: The Complete Works", 2013, "Stefan Fischer"),
+    ("Enciclopédia Luso-Brasileira de Cultura, Volume 14", None, "Editorial Verbo"),
+    ("The Republic", -375, "Plato"),
+    ("Titan", 1998, "Ron Chernow"),
+    ("Within a Budding Grove", 1919, "Marcel Proust"),
+    ("The Guermantes Way", 1920, "Marcel Proust"),
+    ("Sodom and Gomorrah", 1921, "Marcel Proust"),
+    ("The Captive & The Fugitive", 1923, "Marcel Proust"),
+    ("Time Regained", 1927, "Marcel Proust"),
+    ("East of Eden", 1952, "John Steinbeck"),
+    ("Emperor of Rome", 2023, "Mary Beard"),
+    ("The Diamond as Big as the Ritz", 1922, "F. Scott Fitzgerald"),
+    ("The 2 Oz. Backpacker", 1982, "Robert S. Wood"),
+    ("A Big Boy Did It and Ran Away", 2001, "Christopher Brookmyre"),
+    ("The Lean Startup", 2011, "Eric Ries"),
+    ("The Earthsea Quartet", 1993, "Ursula K. Le Guin"),
+    ("The Melancholy Death of Oyster Boy", 1997, "Tim Burton"),
+    ("The Adventure of the Christmas Pudding", 1960, "Agatha Christie"),
+    ("The Hollow", 1946, "Agatha Christie"),
+    ("As Vidas Paralelas de Sherlock Holmes, Segunda Parte", None, "Joel Lima"),
+    ("A Caribbean Mystery", 1964, "Agatha Christie"),
+    ("Tales from Hans Andersen", 1978, "Hans Christian Andersen"),
+    ("The Art of Tim Burton", 2009, "Leah Gallo"),
+    ("Calouste Gulbenkian: Coleccionador", 1969, "José de Azeredo Perdigão"),
+    ("The 2001 File", 2015, "Christopher Frayling"),
+    ("Hiero's Journey", 1973, "Sterling E. Lanier"),
+    ("Faust I", 1808, "Johann Wolfgang von Goethe"),
+    ("Faust II", 1832, "Johann Wolfgang von Goethe"),
+    ("Death of a Harvard Freshman", 1984, "Victoria Silver"),
+    ("O Mandarim", 1880, "Eça de Queirós"),
+    ("Survival Tips", 2002, "Clive Johnson"),
+    ("The Fellowship of the Ring", 1954, "J. R. R. Tolkien"),
+    ("Os Lusíadas", 1572, "Luís de Camões"),
+    ("Le Petit Nicolas", 1960, "René Goscinny"),
+    ("World Order", 2014, "Henry Kissinger"),
+    ("Twenty Chickens for a Saddle", 2008, "Robyn Scott"),
+    ("The Viking Gods", 1220, "Snorri Sturluson"),
+    ("A Confissão da Leoa", 2012, "Mia Couto"),
+    ("1587, A Year of No Significance", 1981, "Ray Huang"),
+    ("The Unbearable Lightness of Being", 1984, "Milan Kundera"),
+    ("East of West, Volume 1", 2013, "Jonathan Hickman"),
+    ("Macbeth", 1606, "William Shakespeare"),
+    ("King Lear", 1606, "William Shakespeare"),
+    ("Metamorphoses", 8, "Ovid"),
+    ("The Complete Writings", -300, "Zhuangzi"),
+    ("Lord Jim", 1900, "Joseph Conrad"),
+    ("Typhoon and Other Stories", 1903, "Joseph Conrad"),
+    ("Absalom, Absalom!", 1936, "William Faulkner"),
+    ("The Sacred and the Profane", 1957, "Mircea Eliade"),
+    ("Beware of Pity", 1939, "Stefan Zweig"),
+    ("Dragonology", 2003, "Dugald Steer"),
+    ("The Dragonology Handbook", 2005, "Dugald Steer"),
+    ("The Selected Works of T. S. Spivet", 2009, "Reif Larsen"),
+    ("Cross-Sections: Castle", 1994, "Stephen Biesty"),
+    ("The Way Things Work", 1988, "David Macaulay"),
+    ("More Incredible Cross-Sections", 1996, "Stephen Biesty"),
+    ("Cross-Sections: Man-of-War", 1993, "Stephen Biesty"),
+    ("Incredible Cross-Sections of Everything", 1997, "Stephen Biesty"),
+    ("Incredible Cross-Sections", 1992, "Stephen Biesty"),
+    ("Exploring Space", 2017, "Martin Jenkins"),
+    ("Cãopêndio", 2015, "Tóssan"),
+    ("Memorial de Aires", 1908, "Machado de Assis"),
+    ("2666", 2004, "Roberto Bolaño"),
+    ("Mammoth Science", 2020, "David Macaulay"),
+    ("Castle", 1977, "David Macaulay"),
+    ("Dinotopia", 1992, "James Gurney"),
+    ("Mammoth Math", 2022, "David Macaulay"),
+    ("Cathedral", 1973, "David Macaulay"),
+    ("Don Quixote", 1605, "Miguel de Cervantes"),
+    ("Lello Universal", None, "José Lello and Edgar Lello"),
+    ("Treasure Island", 1883, "Robert Louis Stevenson"),
+    ("Harassment Architecture", 2019, "Mike Ma"),
+    ("Blood Meridian", 1985, "Cormac McCarthy"),
+    ("The Brothers Karamazov", 1880, "Fyodor Dostoevsky"),
+    ("When China Rules the World", 2009, "Martin Jacques"),
+    ("The Hound of Death", 1933, "Agatha Christie"),
+    ("Harry Potter and the Philosopher's Stone", 1997, "J. K. Rowling"),
+    ("Harry Potter and the Chamber of Secrets", 1998, "J. K. Rowling"),
+    ("Harry Potter and the Prisoner of Azkaban", 1999, "J. K. Rowling"),
+    ("Harry Potter and the Goblet of Fire", 2000, "J. K. Rowling"),
+    ("Harry Potter and the Order of the Phoenix", 2003, "J. K. Rowling"),
+    ("Harry Potter and the Half-Blood Prince", 2005, "J. K. Rowling"),
+    ("Harry Potter and the Deathly Hallows", 2007, "J. K. Rowling"),
+    ("Independent People", 1934, "Halldór Laxness"),
+    ("Touchpoints: Birth to Three", 1992, "T. Berry Brazelton"),
+    ("The World of Peter Rabbit", 1902, "Beatrix Potter"),
+    ("The Structure of Scientific Revolutions", 1962, "Thomas S. Kuhn"),
+    ("Arsène Lupin versus Herlock Sholmès", 1908, "Maurice Leblanc"),
+    ("Confessions of Felix Krull", 1954, "Thomas Mann"),
+    ("Nineteen Eighty-Four", 1949, "George Orwell"),
+    ("Northern Lights", 1995, "Philip Pullman"),
+    ("The Subtle Knife", 1997, "Philip Pullman"),
+    ("The Amber Spyglass", 2000, "Philip Pullman"),
+    ("Our Little Adventures", 2020, "Tabitha Paige"),
+    ("How It Works: The Baby", 2017, "Jason Hazeley and Joel Morris"),
+    ("Winnie-the-Pooh: The Complete Collection", 1926, "A. A. Milne"),
+    ("Ricky, Rocky and Ringo Go to the Moon", 1986, "Mauri Kunnas"),
+    ("Confessions", 400, "Saint Augustine"),
+    ("The War of the Peloponnesians and the Athenians", -400, "Thucydides"),
+    ("Breakneck", 2025, "Dan Wang"),
+    ("Beautiful Book Designs", 2016, "Hiroshi Unno"),
+    ("2001: A Space Odyssey", 1968, "Arthur C. Clarke"),
+    ("The Leopard", 1958, "Giuseppe Tomasi di Lampedusa"),
+    ("If on a Winter's Night a Traveller", 1979, "Italo Calvino"),
+    ("Beautiful Star", 1962, "Yukio Mishima"),
+    ("So Long, See You Tomorrow", 1980, "William Maxwell"),
+    ("Pale Fire", 1962, "Vladimir Nabokov"),
+    ("Tokyo Express", 1958, "Seichō Matsumoto"),
+    ("Lolita", 1955, "Vladimir Nabokov"),
+    ("One Hundred Years of Solitude", 1967, "Gabriel García Márquez"),
+    ("The Mysterious Island", 1875, "Jules Verne"),
+    ("Game Theory: A Very Short Introduction", 2007, "Ken Binmore"),
+    ("The Honorary Consul", 1973, "Graham Greene"),
+    ("A Fortunate Man", 1904, "Henrik Pontoppidan"),
+    ("Risk: A Very Short Introduction", 2011, "Baruch Fischhoff and John Kadvany"),
+    ("From Third World to First", 2000, "Lee Kuan Yew"),
 ]
 
 # Countries only: England and Scotland are one country, the Azores are Portugal.
@@ -308,32 +522,49 @@ def work_table():
     )
 
 
+def book_year(year):
+    if not year:
+        return ""
+    return f"{-year} BC" if year < 0 else f"{year} AD" if year < 1000 else str(year)
+
+
 def books_table():
+    assert FAVOURITES <= {b[0] for b in BOOKS + OWNED}, "a favourite isn't in the library"
     rows = []
-    for i, (title, year, author, note) in enumerate(BOOKS):
+    for i, (title, year, author, *note) in enumerate(BOOKS + OWNED):
         s = slug(title)
+        read = title != READING_NOW and i < len(BOOKS)
         now = '<span class="now">Reading now</span>' if title == READING_NOW else ""
+        art = ROOT / f"public/covers/{s}-small.png"
+        size = ' data-cover="%dx%d"' % struct.unpack(">II", art.read_bytes()[16:24]) if art.exists() else ""
+        star = title in FAVOURITES
+        mark = f'<span aria-hidden="true">{"★" if star else "✓"}</span>' if star or read else ""
+        mark += f'<span class="sr-only">{", ".join(["Read"] * read + ["Favourite"] * star)}</span>' if mark else ""
         rows.append(
-            f'<tr class="row xrow" data-slug="{s}" data-i="{i}" data-year="{year}" data-title="{e(title)}" data-author="{e(author)}">'
-            f"<td>{year}</td>"
+            f'<tr class="row xrow" data-slug="{s}" data-i="{i}" data-year="{year or ""}" data-title="{e(title)}" data-author="{e(author)}"{size}{" data-read" if i < len(BOOKS) else ""}{" data-favourite" if star else ""}>'
+            f"<td>{book_year(year)}</td>"
             f'<td><button class="xrow__toggle" type="button" aria-expanded="false" aria-controls="book-{s}">{e(title)}<span class="by"> by {e(author)}</span>{now}</button></td>'
             f'<td class="col-author">{e(author)}</td>'
+            f'<td class="col-read">{mark}</td>'
             f"</tr>"
-            f'<tr class="note" id="book-{s}" hidden><td colspan="3">{e(note)}</td></tr>'
+            f'<tr class="note" id="book-{s}" hidden><td colspan="4">{e("".join(note))}</td></tr>'
         )
     return (
+        '<div class="sort" role="radiogroup" aria-label="Show books"><span class="sort__label">Show</span>'
+        '<button type="button" role="radio" aria-checked="true" data-show="">All</button>'
+        '<button type="button" role="radio" aria-checked="false" data-show="read">Read</button></div>'
         '<div class="sort" role="radiogroup" aria-label="Sort books"><span class="sort__label">Sort</span>'
         '<button type="button" role="radio" aria-checked="true" data-sort="shelf">Shelf</button>'
         '<button type="button" role="radio" aria-checked="false" data-sort="year">Year</button>'
         '<button type="button" role="radio" aria-checked="false" data-sort="title">Title</button>'
         '<button type="button" role="radio" aria-checked="false" data-sort="author">Author</button></div>'
         + filter_line("books")
-        + '<table class="tbl tbl--books"><thead><tr><th>Year</th><th>Title</th><th class="col-author">Author</th></tr></thead>'
+        + '<table class="tbl tbl--books"><thead><tr><th>Year</th><th>Title</th><th class="col-author">Author</th><th class="col-read">Read</th></tr></thead>'
         + '<tbody class="js-xtable js-sortable">' + "".join(rows) + "</tbody></table>"
         + '<p class="empty js-empty" hidden>No books match.</p>'
         + keys_hint(
-            "<kbd>↑</kbd><kbd>↓</kbd> move · <kbd>↵</kbd> read the note · <kbd>esc</kbd> close · <kbd>/</kbd> filter",
-            "Tap a book to read its note.",
+            "<kbd>↑</kbd><kbd>↓</kbd> move · <kbd>↵</kbd> open · <kbd>esc</kbd> close · <kbd>/</kbd> filter",
+            "Tap a book to see its cover.",
         )
     )
 
@@ -412,7 +643,7 @@ TRAVELS_BODY = (
 
 # ── Page template ──
 
-NAV = [("about", "About", "/"), ("work", "Work", "/work"), ("reading", "Reading", "/reading"), ("travels", "Travels", "/travels"), ("contact", "Contact", "/contact")]
+NAV = [("about", "About", "/"), ("work", "Work", "/work"), ("library", "Library", "/library"), ("travels", "Travels", "/travels"), ("contact", "Contact", "/contact")]
 
 
 def page(path, title, description, current, main, scripts=(), kind=""):
@@ -479,7 +710,7 @@ def about_body():
     pick = json.loads((ROOT / "data/covers.json").read_text())[cover]
     w, h = struct.unpack(">II", (ROOT / f"public/covers/{cover}.png").read_bytes()[16:24])
     book = (
-        f'<a class="book js-book" href="/reading#{cover}" data-cover="/public/covers/{cover}.png?v={pick}">'
+        f'<a class="book js-book" href="/library#{cover}" data-cover="/public/covers/{cover}.png?v={pick}">'
         f'<canvas class="book__cover" style="--ratio:{w / h:.3f}" aria-hidden="true"></canvas>{e(READING_NOW)}</a>'
     )
     text = intro("Tomás Thor Palmeirim", "", [
@@ -538,9 +769,9 @@ PAGES = {
         "work", "Work · Tomás Thor Palmeirim", "Things Tomás Thor Palmeirim has worked on.",
         "work", section("Work", WORK_BODY) + tokens_picture(), scripts=("/scripts/work.js",), kind="work",
     ),
-    "reading": page(
-        "reading", "Reading · Tomás Thor Palmeirim", "Books Tomás Thor Palmeirim liked, each with a short note.",
-        "reading", section("Reading", "<p>Books I liked.</p>" + books_table()), scripts=("/scripts/reading.js",), kind="reading",
+    "library": page(
+        "library", "Library · Tomás Thor Palmeirim", "Books Tomás Thor Palmeirim owns or has read.",
+        "library", section("Library", "<p>Books I own or have read.</p>" + books_table()), scripts=("/scripts/library.js",), kind="library",
     ),
     "travels": page(
         "travels", "Travels · Tomás Thor Palmeirim", "Places Tomás Thor Palmeirim has been.",
