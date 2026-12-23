@@ -148,6 +148,18 @@ h1, h2 { font: inherit; }
 
 .nav { display: flex; flex-wrap: wrap; gap: calc(var(--lh) / 3) 1ch; }
 
+/* Two pictures in the colour of the text. The arms have shades, and like every
+   engraving stay dark on light: the left half of their mask is for light text on a
+   dark page, the right half for the reverse. The colours' lightness picks one. */
+.logo { position: relative; display: flex; gap: 5px; height: calc(var(--lh) + var(--pad-y) * 2); align-items: center; }
+.logo::before { content: ""; position: absolute; inset: -12px -0.5ch -12px -12px; }      /* easier to tap */
+.logo__cross { width: 12px; height: 18px; background: currentColor; -webkit-mask: var(--art) 0 0 / 100% 100%; mask: var(--art) 0 0 / 100% 100%; }
+.logo__crest { display: grid; width: 11px; height: 18px; }
+.logo__crest::before, .logo__crest::after { content: ""; grid-area: 1 / 1; -webkit-mask: var(--art) 0 0 / 200% 100%; mask: var(--art) 0 0 / 200% 100%; }
+.logo__crest::before { background: currentColor; background: oklch(from currentColor l c h / clamp(0, (l - 0.5) * 999, 1)); }
+.logo__crest::after { background: oklch(from currentColor l c h / clamp(0, (0.5 - l) * 999, 1)); -webkit-mask-position: 100% 0; mask-position: 100% 0; }
+.logo:focus-visible { background: var(--text); color: var(--bg); }
+
 /* ── Page ── */
 
 .page {
@@ -223,6 +235,8 @@ html:has(.covers, .world) { scroll-padding-top: calc(var(--art) + var(--bar) + v
 .sec__title { text-transform: uppercase; }
 .sec__body > p:first-child { color: var(--muted); }
 .sec__body > .prose { margin-top: var(--lh); }
+.sr-only + .sec__body > :first-child,
+.sec__body > .filter[hidden]:first-child + .tbl { margin-top: 0; }
 
 .prose p + p { margin-top: var(--lh); }
 
@@ -522,7 +536,6 @@ kbd {
 .daylight__label > span:first-child { position: relative; background: var(--text); color: var(--bg); }
 
 .book { white-space: nowrap; }
-.wolf { width: 13px; height: 17px; margin-right: 1ch; vertical-align: top; fill: currentColor; shape-rendering: crispEdges; }
 .skiv { width: 19px; height: 16px; margin: 1px 1ch 1px 0; vertical-align: top; }
 .book__cover {
   width: calc(var(--lh) * var(--ratio));
@@ -531,29 +544,26 @@ kbd {
   vertical-align: top;
   outline: 1px solid currentColor;
 }
-/* The arms, small beside the name and large in place of the globe. */
-.me { white-space: nowrap; }
-.crest { position: relative; margin-right: 1ch; vertical-align: top; }
-.crest::before { content: ""; position: absolute; inset: -11px -10px; }      /* easier to tap */
-.crest canvas { display: block; width: 11px; height: 18px; margin-bottom: calc(var(--lh) - 18px); }
-.about__cover, .about__crest {
+/* In place of the globe: the cover of the book, or what's in the logo. */
+.about__cover, .about__arms {
   display: block;
-  image-rendering: pixelated;
   --tall: 240px;
   --spare: calc((var(--art) + var(--lh) - var(--tall)) / 2);
-  width: calc(var(--tall) * var(--ratio));
   height: var(--tall);
   margin: var(--spare) auto calc(var(--spare) + var(--lh) / 2);
   animation: engrave 0.4s steps(24);
 }
-@media (max-height: 499.98px) { .about__cover, .about__crest { --tall: 120px; } }
-@media (prefers-reduced-motion: reduce) { .about__cover, .about__crest { animation: none; } }
+.about__arms { display: flex; justify-content: center; gap: calc(var(--tall) / 16); }
+.about__cover, .about__arms canvas { width: calc(var(--tall) * var(--ratio)); height: var(--tall); image-rendering: pixelated; }
+@media (max-height: 499.98px) { .about__cover, .about__arms { --tall: 120px; } }
+@media (prefers-reduced-motion: reduce) { .about__cover, .about__arms { animation: none; } }
 
 @media (min-width: 1100px) {
   .about__side { position: sticky; }
   .daylight { margin: 0; }
-  .about__cover, .about__crest { --tall: 480px; margin: max(0px, (var(--globe) - var(--tall)) / 2) auto 0; }
+  .about__cover, .about__arms { --tall: 480px; margin: max(0px, (var(--globe) - var(--tall)) / 2) auto 0; }
 }
+@media (min-width: 1100px) and (max-width: 1239.98px) { .about__arms { --tall: 360px; } }      /* no room for both any larger */
 
 /* ── Work ── */
 
@@ -718,7 +728,8 @@ kbd {
 }
 
 /* So the menu fits on one line. */
-@media (max-width: 335px) { .nav { column-gap: 0.5ch; } }
+@media (max-width: 372px) { .nav { column-gap: 0.5ch; } }
+@media (max-width: 349px) { .logo { display: none; } }
 
 @media (max-width: 520px) {
   .col-author { display: none; }

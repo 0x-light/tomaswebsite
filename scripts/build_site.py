@@ -11,6 +11,7 @@ behaviour in scripts/site.js; run this after changing them too, so browsers
 fetch them again. The writing/ pages are not generated.
 """
 
+import base64
 import hashlib
 import html
 import json
@@ -489,6 +490,11 @@ def section(title, body):
     return f'<section class="sec"><h2 class="sec__title">{title}</h2><div class="sec__body">{body}</div></section>'
 
 
+def main_section(title, body):
+    """For the pages in the menu, which shows where you are, so the title is only for screen readers."""
+    return f'<section class="sec"><h1 class="sr-only">{title}</h1><div class="sec__body">{body}</div></section>'
+
+
 def prose(paragraphs):
     return '<div class="prose">' + "".join(f"<p>{p}</p>" for p in paragraphs) + "</div>"
 
@@ -565,36 +571,16 @@ MARKS = {
 ..#######..
 ..###.###..
 .##.....##.""",
-    # The silver cross with a wolf's head found at Foss in southern Iceland. Drawn after
-    # the sketch in Árbók Hins íslenzka fornleifafélags, 1999.
-    "wolf": """
-....#####....
-.....###.....
-##...###...##
-##.###.###.##
-#####...#####
-##.###.###.##
-##...###...##
-.....###.....
-.##.#####.##.
-.###########.
-.###########.
-.#..#####..#.
-.##..###..##.
-..#########..
-....#####....
-....#.#.#....
-.....###.....""",
 }
 
 
-def dots(rows, kind):
+def dots(rows, kind="mark"):
     runs = "".join(f"M{m.start()} {y}h{len(m[0])}v1h-{len(m[0])}z" for y, row in enumerate(rows) for m in re.finditer("#+", row))
     return f'<svg class="{kind}" viewBox="0 0 {len(rows[0])} {len(rows)}" aria-hidden="true"><path d="{runs}"/></svg>'
 
 
 def pixels(name):
-    return dots(MARKS[name].split(), "wolf" if name == "wolf" else "mark")
+    return dots(MARKS[name].split())
 
 
 def books_table():
@@ -732,13 +718,26 @@ def world_figure():
 
 TRAVELS_BODY = (
     world_figure()
-    + '<div class="travels">' + section("Travels", "<p>Places I’ve been.</p>" + continents_table() + places_table()) + "</div>"
+    + '<div class="travels">' + main_section("Travels", continents_table() + places_table()) + "</div>"
 )
 
 
 # ── Page template ──
 
 NAV = [("about", "About", "/"), ("work", "Work", "/work"), ("library", "Library", "/library"), ("travels", "Travels", "/travels"), ("contact", "Contact", "/contact")]
+
+
+def mask(name):
+    """A picture in the page itself, so it's there from the first moment."""
+    return "url(data:image/png;base64," + base64.b64encode((ROOT / f"public/{name}.png").read_bytes()).decode() + ")"
+
+
+# The wolf cross from Foss, for Thor, and the Palmeirim arms. See cross.py and crest.py.
+LOGO = (
+    '<a class="logo" href="/" aria-label="Home">'
+    f'<span class="logo__cross" style="--art:{mask("cross-small")}"></span>'
+    f'<span class="logo__crest" style="--art:{mask("crest-small")}"></span></a>'
+)
 
 
 def page(path, title, description, current, main, scripts=(), kind=""):
@@ -771,7 +770,7 @@ def page(path, title, description, current, main, scripts=(), kind=""):
 </head>
 <body>
   <header class="bar">
-    <nav class="nav" aria-label="Pages">{nav}</nav>
+    <nav class="nav" aria-label="Pages">{LOGO}{nav}</nav>
   </header>
 
   <main class="page{kind and " page--" + kind}">
@@ -815,12 +814,11 @@ def about_body():
         f'<a class="book js-book" href="/library#{cover}" data-cover="/public/covers/{cover}.png?v={pick}">'
         f'<canvas class="book__cover" style="--ratio:{w / h:.3f}" aria-hidden="true"></canvas>{e(READING_NOW)}</a>'
     )
-    cw, ch = struct.unpack(">II", (ROOT / "public/crest.png").read_bytes()[16:24])
-    crest = (
-        f'<button class="crest js-crest" type="button" aria-label="The Palmeirim coat of arms" data-crest="{asset("/public/crest.png")}" '
-        f'data-medium="{asset("/public/crest-medium.png")}" data-small="{asset("/public/crest-small.png")}"><canvas aria-hidden="true"></canvas></button>'
-    )
-    text = f'<section class="intro"><h1>I’m Tomás <span class="me">{pixels("wolf")}Thor</span> <span class="me">{crest}Palmeirim</span>.</h1> ' + "".join(f"<p>{p}</p>" for p in [
+    arms = ""
+    for name in ("cross", "crest"):
+        aw, ah = struct.unpack(">II", (ROOT / f"public/{name}.png").read_bytes()[16:24])
+        arms += f'<canvas style="--ratio:{aw / ah:.4f}" data-fine="{asset(f"/public/{name}.png")}" data-medium="{asset(f"/public/{name}-medium.png")}"></canvas>'
+    text = f'<section class="intro"><h1>I’m Tomás Thor Palmeirim.</h1> ' + "".join(f"<p>{p}</p>" for p in [
         f'I work on product at <a class="book" href="https://skiv.com" target="_blank" rel="noopener noreferrer">{SKIV}Skiv</a>.',
         f"I’m currently reading {book} by {e(author)}.",
         f'<a href="mailto:{EMAIL}">Write to me</a> or <a href="https://x.com/0x_light" target="_blank" rel="noopener noreferrer">follow me on X</a>.',
@@ -830,11 +828,8 @@ def about_body():
         '<canvas class="daylight" role="img" aria-label="A globe showing where it is day and night now, with Lisbon marked."></canvas>'
         f'<p class="daylight__label" hidden>{CLOCK}</p>'
         f'<canvas class="cover about__cover" style="--ratio:{w / h:.3f}" aria-hidden="true" hidden></canvas>'
-        f'<canvas class="about__crest" style="--ratio:{cw / ch:.4f}" aria-hidden="true" hidden></canvas></div>'
+        f'<div class="about__arms" aria-hidden="true" hidden>{arms}</div></div>'
     )
-
-
-WORK_BODY = "<p>Things I’ve worked on.</p>" + work_table()
 
 
 def tokens_picture(weeks=53):
@@ -875,11 +870,11 @@ PAGES = {
     ),
     "work": page(
         "work", "Work · Tomás Thor Palmeirim", "Things Tomás Thor Palmeirim has worked on.",
-        "work", section("Work", WORK_BODY) + tokens_picture(), scripts=("/scripts/work.js",), kind="work",
+        "work", main_section("Work", work_table()) + tokens_picture(), scripts=("/scripts/work.js",), kind="work",
     ),
     "library": page(
         "library", "Library · Tomás Thor Palmeirim", "Books Tomás Thor Palmeirim owns or has read.",
-        "library", section("Library", "<p>Books I own or have read.</p>" + books_table()) + covers_picture(), scripts=("/scripts/library.js",), kind="library",
+        "library", main_section("Library", books_table()) + covers_picture(), scripts=("/scripts/library.js",), kind="library",
     ),
     "travels": page(
         "travels", "Travels · Tomás Thor Palmeirim", "Places Tomás Thor Palmeirim has been.",
@@ -887,9 +882,8 @@ PAGES = {
     ),
     "contact": page(
         "contact", "Contact · Tomás Thor Palmeirim", "How to reach Tomás Thor Palmeirim.",
-        "contact", section(
+        "contact", main_section(
             "Contact",
-            '<p>Get in touch.</p>'
             '<ul class="links">'
             f'<li><a href="mailto:{EMAIL}"><span class="links__icon" aria-hidden="true">→</span><span>Write to {EMAIL}</span></a></li>'
             '<li><button class="js-copy" type="button"><span class="links__icon" aria-hidden="true">→</span><span class="js-copy-label">Copy my email address</span></button></li>'

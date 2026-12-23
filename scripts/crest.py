@@ -6,8 +6,10 @@ Reads a photo of them, downloads/crest.jpg, and writes public/crest.png, 480
 dots tall, and public/crest-medium.png, 360. Colours become the lines heralds
 print them with: red upright, blue level, green slanted, gold dotted. Unlike the
 covers these have three colours, black ink on white paper cut out along the
-edge, so they stand on any page. public/crest-small.png is for the text, where
-lines don't fit: there each colour is a shade of grey, as on the small flags.
+edge, so they stand on any page. public/crest-small.png is for the logo in the top
+bar, where lines don't fit: there each colour is a shade of grey, as on the small
+flags. It's a mask, for the text's colour to show through, and holds two: one for
+dark pages on the left, one for light pages on the right.
 Then run build_site.py. Needs Pillow.
 """
 
@@ -18,12 +20,12 @@ from collections import deque
 from pathlib import Path
 
 sys.path.append(site.getusersitepackages())
-from PIL import Image, ImageFilter  # noqa: E402
+from PIL import Image, ImageChops, ImageFilter, ImageOps  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 CROP, PAPER = (40, 108, 596, 1200), (221, 212, 207)      # the arms in the photo, and its white
 INK, WHITE, NONE = 0, 1, 2
-SMALL, LEAVES = (132, 216), 84      # twelve times the size it's shown at, and how much of that is above the shield
+SMALL, LEAVES = (66, 108), 42      # six times the size it's shown at, and how much of that is above the shield
 SHADE = {"blue": 1, "green": 1, "red": 0.85, "gold": 0.06, "white": 0}
 
 
@@ -96,6 +98,25 @@ def small(photo):
     top, out = 238, Image.new("LA", SMALL)
     out.paste(art.crop((0, 0, w, top)).resize((SMALL[0], LEAVES), Image.BOX), (0, 0))
     out.paste(art.crop((6, top, w - 12, 480)).resize((SMALL[0], SMALL[1] - LEAVES), Image.BOX), (0, LEAVES))
+    paper, solid = out.split()
+    leaves = solid.crop((0, 0, SMALL[0], LEAVES))
+    masks = []
+    for shade in (paper, ImageOps.invert(paper)):
+        mask = ImageChops.multiply(shade, solid)
+        mask.paste(leaves, (0, 0))
+        masks.append(mask)
+    return sheet(masks)
+
+
+def sheet(masks):
+    """Masks side by side. A handful of steps between clear and solid is plenty, and small."""
+    out = Image.new("P", (sum(m.width for m in masks), masks[0].height))
+    out.putpalette([0, 0, 0] * 16)
+    x = 0
+    for mask in masks:
+        steps = mask.point([round(v / 17) for v in range(256)], "P")
+        out.paste(steps, (x, 0))
+        x += mask.width
     return out
 
 
@@ -133,4 +154,4 @@ if __name__ == "__main__":
         art = engrave(photo, tall)
         art.save(ROOT / f"public/{name}.png", bits=2, transparency=NONE, optimize=True)
         print(name, art.size)
-    small(photo).save(ROOT / "public/crest-small.png", optimize=True)
+    small(photo).save(ROOT / "public/crest-small.png", bits=4, transparency=bytes(range(0, 256, 17)), optimize=True)

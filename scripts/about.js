@@ -1,8 +1,8 @@
 // The About page. Beside the text, or above it on small screens, a globe shows
 // where it's day and night right now, with Lisbon marked. Drag to turn it, double
-// tap to bring it back. The text has two small pictures in it, the family arms and
-// the cover of the book being read. Pointing at one swaps the globe for it, large.
-// The arms (scripts/crest.py) aren't a link, so tapping them does too.
+// tap to bring it back. Pointing at the book being read swaps the globe for its cover,
+// and pointing at the logo swaps it for the cross and arms in it, large (see
+// scripts/cross.py and crest.py). The logo leads here, so tapping it does that too.
 
 (function () {
   "use strict";
@@ -10,7 +10,8 @@
   var side = document.querySelector(".js-side");
   if (!side) return;
   var canvas = side.querySelector(".daylight"), label = side.querySelector(".daylight__label"), front = side.querySelector(".about__cover");
-  var arms = side.querySelector(".about__crest"), crest = document.querySelector(".js-crest"), shield = crest.querySelector("canvas"), drawn = null, tiny = null;
+  var logo = document.querySelector(".logo"), arms = side.querySelector(".about__arms");
+  var plates = [].map.call(arms.children, function (cv) { return { cv: cv, img: null }; });
   var book = document.querySelector(".js-book"), mini = book.querySelector("canvas");
   var still = matchMedia("(prefers-reduced-motion: reduce)");
   var RAD = Math.PI / 180, LISBON = { lon: -9.14, lat: 38.72 }, START = { lon: -14, lat: 24 };
@@ -215,7 +216,7 @@
     tint(g, mini.width, mini.height);
   }
 
-  // ── The arms ──
+  // ── The cross and arms ──
   // Black ink on white paper, cut out along their edge.
 
   function dye(cv) {
@@ -228,48 +229,40 @@
     g.putImageData(px, 0, 0);
   }
 
-  function paintCrest() {
-    if (!drawn || !drawn.naturalWidth) return;
-    arms.width = drawn.naturalWidth; arms.height = drawn.naturalHeight;
-    arms.getContext("2d").drawImage(drawn, 0, 0);
-    dye(arms);
-  }
+  function ready(img) { return !!img && img.naturalWidth > 0; }
 
-  // The one in the text has shades of grey. Its leaves, the top seven of eighteen
-  // lines, are only a shape, in the colour of the text.
-  function paintShield() {
-    if (!tiny || !tiny.naturalWidth) return;
-    var k = Math.max(1, Math.ceil(window.devicePixelRatio || 1)), g;
-    shield.width = 11 * k; shield.height = 18 * k;
-    g = shield.getContext("2d");
-    g.imageSmoothingQuality = "high";
-    g.drawImage(tiny, 0, 0, shield.width, shield.height);
-    dye(shield);
-    g.globalCompositeOperation = "source-atop";
-    g.fillStyle = c.text; g.fillRect(0, 0, shield.width, 7 * k);
-    g.globalCompositeOperation = "source-over";
+  function paintArms() {
+    plates.forEach(function (p) {
+      if (!ready(p.img)) return;
+      p.cv.width = p.img.naturalWidth; p.cv.height = p.img.naturalHeight;
+      p.cv.getContext("2d").drawImage(p.img, 0, 0);
+      dye(p.cv);
+    });
   }
 
   // The finer of the two whose dots are a whole number of this screen's pixels.
-  function fetchCrest() {
+  function fetchArms() {
     var real = parseFloat(getComputedStyle(arms).getPropertyValue("--tall")) * (window.devicePixelRatio || 1);
-    var src = real % 480 && real % 360 === 0 ? crest.dataset.medium : crest.dataset.crest;
-    if (drawn && drawn.getAttribute("src") === src) return paintCrest();
-    drawn = new Image();
-    drawn.onload = paintCrest;
-    drawn.src = src;
+    var size = real % 480 && real % 360 === 0 ? "medium" : "fine";
+    plates.forEach(function (p) {
+      var src = p.cv.dataset[size];
+      if (p.img && p.img.getAttribute("src") === src) return;
+      p.img = new Image();
+      p.img.onload = paintArms;
+      p.img.src = src;
+    });
   }
 
   // ── Swapping them for the globe ──
 
   function show(what) {
-    if (what === front && !(img && img.naturalWidth) || what === arms && !(drawn && drawn.naturalWidth)) return;
+    if (what === front && !ready(img) || what === arms && !plates.every(function (p) { return ready(p.img); })) return;
     front.hidden = what !== front; arms.hidden = what !== arms;
     canvas.hidden = label.hidden = !!what;
     if (!what) wake();
   }
 
-  [[book, front], [crest, arms]].forEach(function (pair) {
+  [[book, front], [logo, arms]].forEach(function (pair) {
     var small = pair[0];
     small.addEventListener("pointerenter", function (e) { if (e.pointerType !== "touch") show(pair[1]); });
     small.addEventListener("pointerleave", function (e) { if (e.pointerType !== "touch") show(null); });
@@ -277,12 +270,15 @@
     small.addEventListener("blur", function () { show(null); });
   });
 
-  // With a finger: tap the arms to open them, and anywhere to close them.
+  // With a finger: tap the logo to open them, and anywhere to close them.
   var touch = false;
   document.addEventListener("pointerdown", function (e) { touch = e.pointerType === "touch"; }, true);
-  document.querySelector("main").addEventListener("click", function (e) {
-    if (touch) show(crest.contains(e.target) && arms.hidden ? arms : null);
+  logo.addEventListener("click", function (e) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();      // already here
+    if (touch) show(arms.hidden ? arms : null);
   });
+  document.querySelector("main").addEventListener("click", function () { if (touch) show(null); });
 
   // ── Wiring ──
 
@@ -290,14 +286,11 @@
   img = new Image();
   img.onload = paintBook;
   img.src = book.dataset.cover;
-  fetchCrest();
-  tiny = new Image();
-  tiny.onload = paintShield;
-  tiny.src = crest.dataset.small;
+  fetchArms();
 
-  new MutationObserver(function () { look(); wake(); paintBook(); paintCrest(); paintShield(); })
+  new MutationObserver(function () { look(); wake(); paintBook(); paintArms(); })
     .observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-  window.addEventListener("resize", function () { resize(); paintBook(); fetchCrest(); paintShield(); });
+  window.addEventListener("resize", function () { resize(); paintBook(); fetchArms(); });
   new ResizeObserver(place).observe(label);        // the temperature arrives late
   setInterval(wake, 60000);
 
