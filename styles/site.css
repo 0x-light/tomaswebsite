@@ -345,11 +345,11 @@ kbd {
   height: min(86vw, 40vh);
   margin-bottom: calc(var(--lh) / 2);
   cursor: grab;
-  touch-action: pan-y;      /* sideways turns the globe, up and down scrolls */
+  touch-action: none;       /* a finger turns the globe, not the page */
   user-select: none;
   -webkit-user-select: none;
 }
-.world.is-map .world__canvas { cursor: default; }
+.world.is-map .world__canvas { cursor: default; touch-action: auto; }   /* nothing to turn */
 
 /* Sticky things cover the top of the page, so rows scroll to below them. */
 html:has(.world) { scroll-padding-top: calc(40vh + var(--lh) * 5); }

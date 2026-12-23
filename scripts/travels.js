@@ -557,13 +557,16 @@
   var drag = null;
 
   canvas.addEventListener("pointerdown", function (e) {
-    if (!world || e.button) return;
+    if (!world || e.button || !e.isPrimary) return;
     drag = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0, v: 0 };
     canvas.setPointerCapture(e.pointerId);
   });
 
+  // Dragging the globe shouldn't select the text around it.
+  canvas.addEventListener("mousedown", function (e) { e.preventDefault(); });
+
   canvas.addEventListener("pointermove", function (e) {
-    if (!world) return;
+    if (!world || !e.isPrimary) return;
     if (!drag) {
       if (e.pointerType === "touch") return;
       over = true;
@@ -586,14 +589,14 @@
   });
 
   canvas.addEventListener("pointerup", function (e) {
-    if (!drag) return;
+    if (!drag || !e.isPrimary) return;
     var d = drag; drag = null;
     canvas.style.cursor = "";
     if (d.moved < 6) {
       var k = pick(e);
       if (k && k.row) showRow(k.row);
+      else if (open) showRow(open.row);
       else if (e.pointerType === "touch") { hover = k; wake(); }
-      else if (open && !k) showRow(open.row);
     } else if (view === "globe" && e.timeStamp - d.t < 60) {
       glide = d.v; wake();
     }
@@ -604,6 +607,20 @@
     over = false;
     if (!drag) { hover = null; wake(); }
   });
+
+  // A click anywhere else on the page closes the open country too. Not a "click"
+  // listener: iPhones don't send those for plain text and empty space.
+  var press = null;
+  document.addEventListener("pointerdown", function (e) {
+    var free = open && e.isPrimary && !e.button && e.clientX < document.documentElement.clientWidth &&
+      !e.target.closest("a, button, input, tr.xrow, .js-continent, .js-world canvas");
+    press = free ? { x: e.clientX, y: e.clientY } : null;
+  });
+  document.addEventListener("pointerup", function (e) {
+    var p = press; press = null;
+    if (p && open && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) open.row.querySelector(".xrow__toggle").click();
+  });
+  document.addEventListener("pointercancel", function () { press = null; });
 
   // Opening the row does the rest: it reports back through rowtoggle.
   function showRow(row) {
