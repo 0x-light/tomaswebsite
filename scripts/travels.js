@@ -626,7 +626,7 @@
       else if (open) showRow(open.row);
       else if (e.pointerType === "touch") { hover = k; wake(); }
     } else if (view === "globe" && e.timeStamp - d.t < 60) {
-      glide = d.v; wake();
+      glide = Math.max(-0.3, Math.min(0.3, d.v)); wake();     // a hard flick is a quarter turn, not ten
     }
   });
 

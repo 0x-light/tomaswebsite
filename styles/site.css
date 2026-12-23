@@ -274,8 +274,8 @@ kbd {
 .tbl--continents { margin-bottom: var(--lh); }
 .tbl--continents th:nth-child(1) { width: 15.5ch; }
 .tbl--continents th:nth-child(2) { width: 11ch; }
-.tbl--places th:nth-child(2) { width: 20ch; }
-.tbl--places th:nth-child(3) { width: 16ch; }
+.tbl--continents .count { text-align: right; }
+.tbl--places th:nth-child(2) { width: 16ch; }
 
 .row { cursor: pointer; }
 .xrow__toggle { width: 100%; }
@@ -418,6 +418,52 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--lh) * 5); }
 /* Printed a few lines at a time, from the top. */
 @keyframes engrave { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
 @media (prefers-reduced-motion: reduce) { .covers__front .cover { animation: none; } }
+
+/* ── About ── */
+
+.page--about .intro h1 + p { margin-top: var(--lh); }
+.daylight {
+  display: block;
+  width: 100%;
+  height: min(92vw, 46vh);
+  margin-top: calc(var(--lh) * 2);
+  cursor: grab;
+  touch-action: none;       /* a finger turns the globe, not the page */
+  user-select: none;
+  -webkit-user-select: none;
+}
+.daylight:active { cursor: grabbing; }
+.about__side { position: relative; }
+.daylight__label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  white-space: nowrap;
+  pointer-events: none;     /* so you can still drag the globe from here */
+}
+.daylight__label > span { display: block; width: fit-content; padding: 0 1ch; background: var(--bg); box-shadow: 0 0 0 2px var(--bg); }
+.daylight__label > span:first-child { position: relative; background: var(--text); color: var(--bg); }
+
+.book { white-space: nowrap; }
+.book__cover {
+  width: calc(var(--lh) * var(--ratio));
+  height: var(--lh);
+  margin-right: 1ch;
+  vertical-align: top;
+  outline: 1px solid currentColor;
+}
+.about__cover { width: calc(480px * var(--ratio)); height: 480px; animation: engrave 0.4s steps(24); }
+@media (prefers-reduced-motion: reduce) { .about__cover { animation: none; } }
+
+@media (min-width: 1100px) {
+  .page--about {
+    display: grid;
+    grid-template-columns: minmax(0, var(--measure)) minmax(0, 1fr);
+    gap: 0 6ch;
+    max-width: 1800px;
+  }
+  .daylight { height: calc(100vh - var(--lh) * 9); min-height: 320px; margin: 0; }
+}
 
 /* ── Medici ── */
 
@@ -571,7 +617,6 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--lh) * 5); }
 }
 
 @media (max-width: 520px) {
-  .col-author,
-  .col-capital { display: none; }
+  .col-author { display: none; }
   .tbl--books .by { display: inline; }
 }

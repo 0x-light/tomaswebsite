@@ -13,6 +13,7 @@ behaviour in scripts/site.js. The writing/ pages are not generated.
 import html
 import json
 import re
+import struct
 import unicodedata
 from pathlib import Path
 
@@ -351,7 +352,7 @@ def continents_table():
     rows = "".join(
         f'<tr class="row js-continent" data-continent="{n}">'
         f'<td class="nowrap"><button class="xrow__toggle" type="button" aria-pressed="false">{n}</button></td>'
-        f"<td>{been[n]} of {total[n]}</td>"
+        f'<td class="count">{been[n]}/{total[n]}</td>'
         f'<td><span class="tally" aria-hidden="true" style="--been:{been[n]};--total:{total[n]};--most:{most}"></span></td></tr>'
         for n in names
     )
@@ -369,17 +370,16 @@ def places_table():
         rows.append(
             f'<tr class="row xrow" data-slug="{s}" data-code="{code}" data-name="{e(c["name"])}" data-continent="{c["continent"]}">'
             f'<td><button class="xrow__toggle" type="button" aria-expanded="false" aria-controls="place-{s}">{e(c["name"])}</button></td>'
-            f'<td class="col-capital">{e(c["capital"])}</td>'
             f'<td class="nowrap">{c["continent"]}</td>'
             f"</tr>"
-            f'<tr class="note" id="place-{s}" hidden><td colspan="3">{e(note)}</td></tr>'
+            f'<tr class="note" id="place-{s}" hidden><td colspan="2">{e(note)}</td></tr>'
         )
     return (
         '<div class="sort" role="radiogroup" aria-label="Sort countries"><span class="sort__label">Sort</span>'
         '<button type="button" role="radio" aria-checked="true" data-sort="name">Name</button>'
         '<button type="button" role="radio" aria-checked="false" data-sort="continent">Continent</button></div>'
         + filter_line("places")
-        + '<table class="tbl tbl--places"><thead><tr><th>Country</th><th class="col-capital">Capital</th><th>Continent</th></tr></thead>'
+        + '<table class="tbl tbl--places"><thead><tr><th>Country</th><th>Continent</th></tr></thead>'
         + '<tbody class="js-xtable js-sortable">' + "".join(rows) + "</tbody></table>"
         + '<p class="empty js-empty" hidden>No countries match.</p>'
         + keys_hint(
@@ -461,12 +461,36 @@ def page(path, title, description, current, main, scripts=(), kind=""):
 
 
 def intro(name, badge, paragraphs):
+    tag = f' <span class="badge">{badge}</span>' if badge else ""
     ps = "".join(f"<p>{p}</p>" for p in paragraphs)
-    return f'<section class="intro"><h1><span>{name}</span> <span class="badge">{badge}</span></h1>{ps}</section>'
+    return f'<section class="intro"><h1><span>{name}</span>{tag}</h1>{ps}</section>'
 
 
-CLOCK = '<span class="js-time">--:--</span> Lisbon<span class="js-temp"></span>'
-HOME_INTRO = intro("Tomás Thor Palmeirim", CLOCK, ['Product at <a href="https://skiv.com" target="_blank" rel="noopener noreferrer">Skiv</a>'])
+CLOCK = '<span>Lisbon</span> <span><span class="js-time">--:--</span><span class="js-temp"></span></span>'
+
+
+def about_body():
+    author = next(b[2] for b in BOOKS if b[0] == READING_NOW)
+    cover = slug(READING_NOW)
+    pick = json.loads((ROOT / "data/covers.json").read_text())[cover]
+    w, h = struct.unpack(">II", (ROOT / f"public/covers/{cover}.png").read_bytes()[16:24])
+    book = (
+        f'<a class="book js-book" href="/reading#{cover}" data-cover="/public/covers/{cover}.png?v={pick}">'
+        f'<canvas class="book__cover" style="--ratio:{w / h:.3f}" aria-hidden="true"></canvas>{e(READING_NOW)}</a>'
+    )
+    text = intro("Tomás Thor Palmeirim", "", [
+        'I work on product at <a href="https://skiv.com" target="_blank" rel="noopener noreferrer">Skiv</a>.',
+        f"I’m currently reading {book} by {e(author)}.",
+        f'<a href="mailto:{EMAIL}">Write to me</a> or <a href="https://x.com/0x_light" target="_blank" rel="noopener noreferrer">follow me on X</a>.',
+    ])
+    return (
+        text + '<div class="about__side js-side">'
+        '<canvas class="daylight" role="img" aria-label="A globe showing where it is day and night now, with Lisbon marked."></canvas>'
+        f'<p class="daylight__label" hidden>{CLOCK}</p>'
+        f'<canvas class="cover about__cover" style="--ratio:{w / h:.3f}" aria-hidden="true" hidden></canvas></div>'
+    )
+
+
 WORK_BODY = "<p>Things I've worked on.</p>" + work_table()
 
 DIA_LINKS = [("Dia", "/dia"), ("Privacy policy", "/dia-privacy"), ("Terms of use", "/dia-terms"), ("Support", "/dia-support")]
@@ -485,7 +509,7 @@ PAGES = {
     "index": page(
         "index", "Tomás Thor Palmeirim",
         "Product at Skiv, in Lisbon. Projects, books, and how to get in touch.",
-        "about", HOME_INTRO + section("Work", WORK_BODY),
+        "about", about_body(), scripts=("/scripts/about.js",), kind="about",
     ),
     "work": page(
         "work", "Work · Tomás Thor Palmeirim", "Things Tomás Thor Palmeirim has worked on.",
