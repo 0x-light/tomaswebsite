@@ -6,7 +6,7 @@
 
   var root = document.documentElement;
   var EMAIL = "tomas@palmeirim.com";
-  var PAGES = ["/", "/work", "/reading", "/contact"];
+  var PAGES = ["/", "/work", "/reading", "/travels", "/contact"];
 
   function fold(s) {
     return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -88,9 +88,11 @@
     if (open === undefined) open = btn.getAttribute("aria-expanded") !== "true";
     btn.setAttribute("aria-expanded", String(open));
     if (open) fitNote(note);
-    note.hidden = !open;
+    note.hidden = !open || !note.textContent;   // some places have no note
     row.classList.toggle("is-open", open);
     if (!quiet) setHash(open ? row.dataset.slug : "");
+    // /travels turns its globe to the open row.
+    row.dispatchEvent(new CustomEvent("rowtoggle", { bubbles: true, detail: { open: open } }));
   }
 
   function setHash(slug) {
@@ -150,9 +152,9 @@
     setHash("");
   });
 
-  // ── Reading: sort ──
+  // ── Reading and Travels: sort ──
 
-  var books = $(".js-books");
+  var sortable = $(".js-sortable");
   var lastName = function (a) { var p = a.split(" "); return p[p.length - 1]; };
   var bare = function (t) { return t.replace(/^The /, ""); };
 
@@ -160,16 +162,20 @@
     shelf: function (a, b) { return a.dataset.i - b.dataset.i; },
     year: function (a, b) { return a.dataset.year - b.dataset.year; },
     title: function (a, b) { return bare(a.dataset.title).localeCompare(bare(b.dataset.title)); },
-    author: function (a, b) { return lastName(a.dataset.author).localeCompare(lastName(b.dataset.author)); }
+    author: function (a, b) { return lastName(a.dataset.author).localeCompare(lastName(b.dataset.author)); },
+    name: function (a, b) { return a.dataset.name.localeCompare(b.dataset.name); },
+    continent: function (a, b) {
+      return a.dataset.continent.localeCompare(b.dataset.continent) || a.dataset.name.localeCompare(b.dataset.name);
+    }
   };
 
   $$(".sort [data-sort]").forEach(function (btn) {
     btn.addEventListener("click", function () {
       $$(".sort [data-sort]").forEach(function (b) { b.setAttribute("aria-checked", String(b === btn)); });
-      $$(".xrow", books).sort(SORTS[btn.dataset.sort]).forEach(function (row) {
+      $$(".xrow", sortable).sort(SORTS[btn.dataset.sort]).forEach(function (row) {
         var note = row.nextElementSibling;
-        books.appendChild(row);
-        books.appendChild(note);
+        sortable.appendChild(row);
+        sortable.appendChild(note);
       });
     });
   });
@@ -257,7 +263,7 @@
   }
 
   // ── Keyboard ──
-  // 1–4 pages · arrows (or j/k) move through a table · Enter opens · Esc closes
+  // 1–5 pages · arrows (or j/k) move through a table · Enter opens · Esc closes
   // / filter · T next theme (Shift+T previous)
 
   $$(".js-theme").forEach(function (b) { b.addEventListener("click", function () { cycleTheme(1); }); });
@@ -295,7 +301,7 @@
     var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     var handled = true;
 
-    if (k >= "1" && k <= "4") location.href = PAGES[+k - 1];
+    if (k >= "1" && k <= "5") location.href = PAGES[+k - 1];
     else if (k === "t") cycleTheme(e.shiftKey ? -1 : 1);
     else if (k === "/") handled = openFilter();
     // Arrows (or j/k) move through the page's table; with no table they scroll as usual.

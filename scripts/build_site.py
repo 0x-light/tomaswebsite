@@ -5,12 +5,13 @@ Edit the lists (projects, books) or a page's copy here, then run:
 
     python3 scripts/build_site.py
 
-It writes index.html, work.html, reading.html, contact.html, the Dia pages,
+It writes index.html, work.html, reading.html, travels.html, contact.html, the Dia pages,
 medici.html, and 404.html at the repo root. Styles live in styles/site.css,
 behaviour in scripts/site.js. The writing/ pages are not generated.
 """
 
 import html
+import json
 import re
 import unicodedata
 from pathlib import Path
@@ -64,6 +65,61 @@ BOOKS = [
     ("Tales of the Unexpected", 1979, "Roald Dahl", "Short stories with twist endings. Dahl's adult fiction."),
     ("The New York Trilogy", 1987, "Paul Auster", "Three interlocking detective stories where the investigations turn inward."),
     ("Mahlangeni", 1994, "Kobie Kruger", "A game ranger's wife recounts two decades living in Kruger National Park. Lions at the door, orphaned animals raised by hand."),
+]
+
+# Countries only: England and Scotland are one country, the Azores are Portugal.
+# To add one, use its two-letter code. The optional note is shown when the row
+# opens; without one, the globe does the talking.
+PLACES = [
+    # code, note
+    ("PT", ""),
+    ("ES", ""),
+    ("FR", ""),
+    ("BE", ""),
+    ("DE", ""),
+    ("IT", ""),
+    ("VA", ""),
+    ("GB", ""),
+    ("IE", ""),
+    ("IS", ""),
+    ("FI", ""),
+    ("GE", ""),
+    ("AM", ""),
+    ("AE", ""),
+    ("IN", ""),
+    ("TH", ""),
+    ("MY", ""),
+    ("ID", ""),
+    ("MA", ""),
+    ("EH", ""),
+    ("MR", ""),
+    ("ML", ""),
+    ("SN", ""),
+    ("GM", ""),
+    ("GW", ""),
+    ("ST", ""),
+    ("ZM", ""),
+    ("MW", ""),
+    ("MZ", ""),
+    ("ZW", ""),
+    ("BW", ""),
+    ("NA", ""),
+    ("ZA", ""),
+    ("LS", ""),
+    ("CA", ""),
+    ("US", ""),
+    ("CU", ""),
+    ("CR", ""),
+    ("VE", ""),
+    ("BR", ""),
+    ("BO", ""),
+    ("PY", ""),
+    ("UY", ""),
+    ("AR", ""),
+    ("CL", ""),
+    ("AU", ""),
+    ("NZ", ""),
+    ("FJ", ""),
 ]
 
 DIA_FEATURES = [
@@ -171,6 +227,10 @@ def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower().replace("'", "")).strip("-")
 
 
+def fold(text):
+    return unicodedata.normalize("NFD", text).encode("ascii", "ignore").decode().lower()
+
+
 def ext(href):
     return ' target="_blank" rel="noopener noreferrer"' if href.startswith("http") else ""
 
@@ -261,7 +321,7 @@ def books_table():
         '<button type="button" role="radio" aria-checked="false" data-sort="author">Author</button></div>'
         + filter_line("books")
         + '<table class="tbl tbl--books"><thead><tr><th>Year</th><th>Title</th><th class="col-author">Author</th></tr></thead>'
-        + '<tbody class="js-xtable js-books">' + "".join(rows) + "</tbody></table>"
+        + '<tbody class="js-xtable js-sortable">' + "".join(rows) + "</tbody></table>"
         + '<p class="empty js-empty" hidden>No books match.</p>'
         + keys_hint(
             "<kbd>↑</kbd><kbd>↓</kbd> move · <kbd>↵</kbd> read the note · <kbd>esc</kbd> close · <kbd>/</kbd> filter",
@@ -275,12 +335,80 @@ def facts_table(rows):
     return f'<table class="tbl tbl--facts"><thead><tr><th>Feature</th><th>What it does</th></tr></thead><tbody>{body}</tbody></table>'
 
 
+# ── Travels ──
+
+COUNTRIES = json.loads((ROOT / "data/countries.json").read_text())  # from build_world.py
+
+
+def continents_table():
+    names = ["Africa", "Asia", "Europe", "North America", "South America", "Oceania"]
+    total = {n: sum(c["continent"] == n for c in COUNTRIES.values()) for n in names}
+    been = {n: sum(COUNTRIES[code]["continent"] == n for code, _ in PLACES) for n in names}
+    most = max(total.values())
+    rows = "".join(
+        f'<tr class="row js-continent" data-continent="{n}">'
+        f'<td class="nowrap"><button class="xrow__toggle" type="button" aria-pressed="false">{n}</button></td>'
+        f"<td>{been[n]} of {total[n]}</td>"
+        f'<td><span class="tally" aria-hidden="true" style="--been:{been[n]};--total:{total[n]};--most:{most}"></span></td></tr>'
+        for n in names
+    )
+    return (
+        '<table class="tbl tbl--continents"><thead><tr><th>Continent</th><th>Been to</th><th>Countries</th></tr></thead>'
+        f"<tbody>{rows}</tbody></table>"
+    )
+
+
+def places_table():
+    rows = []
+    for code, note in sorted(PLACES, key=lambda p: fold(COUNTRIES[p[0]]["name"])):
+        c = COUNTRIES[code]
+        s = slug(c["name"])
+        rows.append(
+            f'<tr class="row xrow" data-slug="{s}" data-code="{code}" data-name="{e(c["name"])}" data-continent="{c["continent"]}">'
+            f'<td><button class="xrow__toggle" type="button" aria-expanded="false" aria-controls="place-{s}">{e(c["name"])}</button></td>'
+            f'<td class="col-capital">{e(c["capital"])}</td>'
+            f'<td class="nowrap">{c["continent"]}</td>'
+            f"</tr>"
+            f'<tr class="note" id="place-{s}" hidden><td colspan="3">{e(note)}</td></tr>'
+        )
+    return (
+        '<div class="sort" role="radiogroup" aria-label="Sort countries"><span class="sort__label">Sort</span>'
+        '<button type="button" role="radio" aria-checked="true" data-sort="name">Name</button>'
+        '<button type="button" role="radio" aria-checked="false" data-sort="continent">Continent</button></div>'
+        + filter_line("places")
+        + '<table class="tbl tbl--places"><thead><tr><th>Country</th><th class="col-capital">Capital</th><th>Continent</th></tr></thead>'
+        + '<tbody class="js-xtable js-sortable">' + "".join(rows) + "</tbody></table>"
+        + '<p class="empty js-empty" hidden>No countries match.</p>'
+        + keys_hint(
+            "<kbd>↑</kbd><kbd>↓</kbd> move · <kbd>↵</kbd> find it on the globe · <kbd>esc</kbd> close · <kbd>/</kbd> filter",
+            "Tap a country to find it on the globe.",
+        )
+    )
+
+
+def world_figure():
+    return (
+        '<div class="world js-world">'
+        '<canvas class="world__canvas" role="img" aria-label="World map of the countries in the table on this page."></canvas>'
+        '<div class="sort world__view" role="radiogroup" aria-label="View"><span class="sort__label">View</span>'
+        '<button type="button" role="radio" aria-checked="true" data-view="globe">Globe</button>'
+        '<button type="button" role="radio" aria-checked="false" data-view="map">Map</button></div>'
+        "</div>"
+    )
+
+
+TRAVELS_BODY = (
+    world_figure()
+    + '<div class="travels">' + section("Travels", "<p>Places I've been.</p>" + continents_table() + places_table()) + "</div>"
+)
+
+
 # ── Page template ──
 
-NAV = [("about", "About", "/"), ("work", "Work", "/work"), ("reading", "Reading", "/reading"), ("contact", "Contact", "/contact")]
+NAV = [("about", "About", "/"), ("work", "Work", "/work"), ("reading", "Reading", "/reading"), ("travels", "Travels", "/travels"), ("contact", "Contact", "/contact")]
 
 
-def page(path, title, description, current, main, scripts=()):
+def page(path, title, description, current, main, scripts=(), kind=""):
     current_attr = ' aria-current="page"'
     nav = "".join(
         f'<a class="chip" href="{href}"{current_attr if key == current else ""}>'
@@ -313,7 +441,7 @@ def page(path, title, description, current, main, scripts=()):
     <nav class="nav" aria-label="Pages">{nav}</nav>
   </header>
 
-  <main class="page">
+  <main class="page{kind and " page--" + kind}">
 {main}
   </main>
 
@@ -363,6 +491,10 @@ PAGES = {
     "reading": page(
         "reading", "Reading · Tomás Thor Palmeirim", "Books Tomás Thor Palmeirim liked, each with a short note.",
         "reading", section("Reading", "<p>Books I liked.</p>" + books_table()),
+    ),
+    "travels": page(
+        "travels", "Travels · Tomás Thor Palmeirim", "Places Tomás Thor Palmeirim has been.",
+        "travels", TRAVELS_BODY, scripts=("/scripts/travels.js",), kind="travels",
     ),
     "contact": page(
         "contact", "Contact · Tomás Thor Palmeirim", "How to reach Tomás Thor Palmeirim.",

@@ -269,6 +269,11 @@ kbd {
    Opacity rather than --muted so it stays dim when the row inverts. */
 .tbl--books .by { display: none; opacity: 0.58; }
 .tbl--facts th:nth-child(1) { width: 13ch; }
+.tbl--continents { margin-bottom: var(--lh); }
+.tbl--continents th:nth-child(1) { width: 15.5ch; }
+.tbl--continents th:nth-child(2) { width: 11ch; }
+.tbl--places th:nth-child(2) { width: 20ch; }
+.tbl--places th:nth-child(3) { width: 16ch; }
 
 .row { cursor: pointer; }
 .xrow__toggle { width: 100%; }
@@ -317,6 +322,71 @@ kbd {
 
 .sort button::before { content: "( ) "; white-space: pre; }
 .sort button[aria-checked="true"]::before { content: "(*) "; }
+
+/* ── Travels ── */
+/* The globe comes first and stays in view while you read the table. With room
+   for two columns it moves to the right of the text. */
+
+.world {
+  position: sticky;
+  top: calc(var(--lh) * 2);
+  z-index: 1;
+  margin: calc(var(--lh) * -1) -1ch var(--lh);
+  padding: 0 1ch calc(var(--lh) / 2);
+  background: var(--bg);
+  border-bottom: 1px solid var(--rule);
+}
+
+.world__canvas {
+  display: block;
+  width: 100%;
+  height: min(86vw, 40vh);
+  margin-bottom: calc(var(--lh) / 2);
+  cursor: grab;
+  touch-action: pan-y;      /* sideways turns the globe, up and down scrolls */
+  user-select: none;
+  -webkit-user-select: none;
+}
+.world.is-map .world__canvas { cursor: default; }
+
+/* Sticky things cover the top of the page, so rows scroll to below them. */
+html:has(.world) { scroll-padding-top: calc(40vh + var(--lh) * 5); }
+
+/* One mark per country, solid for the ones I've been to. */
+.tally {
+  --mark: calc(100% / var(--total));
+  display: block;
+  width: calc(100% * var(--total) / var(--most));
+  height: calc(var(--lh) - 8px);
+  margin: 4px 0;
+  background: linear-gradient(currentColor, currentColor) 0 0 / calc(100% * var(--been) / var(--total)) 100% no-repeat,
+    color-mix(in srgb, currentColor 22%, transparent);
+  -webkit-mask: linear-gradient(90deg, #000 70%, transparent 70%) 0 0 / var(--mark) 100%;
+  mask: linear-gradient(90deg, #000 70%, transparent 70%) 0 0 / var(--mark) 100%;
+}
+
+@media (min-width: 1100px) {
+  .page--travels {
+    display: grid;
+    grid-template-columns: minmax(0, var(--measure)) minmax(0, 1fr);
+    gap: 0 6ch;
+    max-width: 1800px;
+  }
+  .travels { grid-area: 1 / 1; }
+  .world {
+    grid-area: 1 / 2;
+    align-self: start;
+    /* Sticks exactly where it starts, and is short enough to clear the footer,
+       so it never moves while the table scrolls. */
+    top: calc(var(--lh) * 3);
+    margin: 0;
+    padding: 0 1ch 0 0;
+    border: 0;
+  }
+  .world__canvas { height: calc(100vh - var(--lh) * 10.5); min-height: 320px; }
+  .world__view { justify-content: center; }
+  html:has(.world) { scroll-padding-top: calc(var(--lh) * 3); }
+}
 
 /* ── Medici ── */
 
@@ -470,6 +540,7 @@ kbd {
 }
 
 @media (max-width: 520px) {
-  .col-author { display: none; }
+  .col-author,
+  .col-capital { display: none; }
   .tbl--books .by { display: inline; }
 }
