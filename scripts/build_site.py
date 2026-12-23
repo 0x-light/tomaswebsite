@@ -509,7 +509,7 @@ PAGES = {
     "index": page(
         "index", "Tomás Thor Palmeirim",
         "Product at Skiv, in Lisbon. Projects, books, and how to get in touch.",
-        "about", about_body(), scripts=("/scripts/about.js",), kind="about",
+        "about", about_body(), scripts=("/scripts/globe.js", "/scripts/about.js"), kind="about",
     ),
     "work": page(
         "work", "Work · Tomás Thor Palmeirim", "Things Tomás Thor Palmeirim has worked on.",
@@ -521,7 +521,7 @@ PAGES = {
     ),
     "travels": page(
         "travels", "Travels · Tomás Thor Palmeirim", "Places Tomás Thor Palmeirim has been.",
-        "travels", TRAVELS_BODY, scripts=("/scripts/travels.js",), kind="travels",
+        "travels", TRAVELS_BODY, scripts=("/scripts/globe.js", "/scripts/travels.js"), kind="travels",
     ),
     "contact": page(
         "contact", "Contact · Tomás Thor Palmeirim", "How to reach Tomás Thor Palmeirim.",

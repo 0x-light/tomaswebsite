@@ -1,5 +1,5 @@
 // The About page. Beside the text, a globe shows where it's day and night right
-// now, with Lisbon marked. Drag to turn it. The book being read has a small cover in the text,
+// now, with Lisbon marked. Drag to turn it, double tap to bring it back. The book being read has a small cover in the text,
 // and pointing at it swaps the globe for the full one.
 
 (function () {
@@ -10,8 +10,14 @@
   var canvas = side.querySelector(".daylight"), label = side.querySelector(".daylight__label"), front = side.querySelector(".about__cover");
   var book = document.querySelector(".js-book"), mini = book.querySelector("canvas");
   var still = matchMedia("(prefers-reduced-motion: reduce)");
-  var RAD = Math.PI / 180, LISBON = { lon: -9.14, lat: 38.72 }, cam = { lon: -14, lat: 24 };
-  var world = null, img = null, run = 0, spot = null;
+  var RAD = Math.PI / 180, LISBON = { lon: -9.14, lat: 38.72 }, START = { lon: -14, lat: 24 };
+  var cam = { lon: START.lon, lat: START.lat };
+  var world = null, img = null, spot = null, c = null, grain = null;
+  var cells = new Globe.Cells(canvas), ctx = cells.ctx, size = { w: 0, h: 0 };
+  var sweep = null;      // the last day running past, as the page opens
+  var drag = null, glide = null, trip = null, twice = Globe.twice();
+  var soft = 0;          // 0 crisp, 1 fading cells while it moves, see globe.js
+  var due = false, last = 0, was = "";
 
   // ── Colours ──
 
@@ -22,33 +28,10 @@
 
   function look() {
     var cs = getComputedStyle(document.body);
-    return { text: cs.color, bg: cs.backgroundColor, dark: luma(cs.color) > luma(cs.backgroundColor) };
+    c = { text: cs.color, bg: cs.backgroundColor, dark: luma(cs.color) > luma(cs.backgroundColor) };
   }
 
   // ── Globe ──
-
-  // The same data as /travels, see travels.js.
-  function decode(raw) {
-    var grid = new Uint8Array(raw.w * raw.h), at = 0, i = 0;
-    var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    function next() {
-      var n = 0, shift = 0, v;
-      do { v = alphabet.indexOf(raw.runs[i++]); n |= (v & 31) << shift; shift += 5; } while (v & 32);
-      return n;
-    }
-    while (i < raw.runs.length) {
-      var id = next(), run = next();
-      grid.fill(id, at, at + run);
-      at += run;
-    }
-    return { w: raw.w, h: raw.h, grid: grid };
-  }
-
-  function isLand(lon, lat) {
-    var x = ((Math.floor((lon + 180) / 360 * world.w) % world.w) + world.w) % world.w;
-    var y = Math.min(world.h - 1, Math.max(0, Math.floor((90 - lat) / 180 * world.h)));
-    return world.grid[y * world.w + x] > 0;
-  }
 
   // Where the sun is straight overhead, good to a fraction of a degree.
   function sun(ms) {
@@ -64,40 +47,58 @@
     return n - Math.floor(n);
   }
 
+  function resize() {
+    var dpr = Math.min(3, window.devicePixelRatio || 1);
+    size = { w: canvas.clientWidth, h: canvas.clientHeight };
+    canvas.width = Math.round(size.w * dpr); canvas.height = Math.round(size.h * dpr);
+    wake();
+  }
+
   function draw(ms) {
-    var w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(3, window.devicePixelRatio || 1);
+    var w = size.w, h = size.h;
     if (!world || !w || !h) return;
-    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-    var ctx = canvas.getContext("2d"), c = look();
-    ctx.scale(canvas.width / w, canvas.height / h);
+    ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
+    ctx.clearRect(0, 0, w, h);
 
-    var r = Math.min(w, h) / 2 - 2, cell = Math.max(3, Math.round(r * 2 / 135)), gap = cell > 3 ? 1 : 0.6, dot = cell > 3 ? 1.5 : 1;
-    var nx = Math.floor(w / cell), ny = Math.floor(h / cell), ox = (w - nx * cell) / 2, oy = (h - ny * cell) / 2;
-    var sin = Math.sin(cam.lat * RAD), cos = Math.cos(cam.lat * RAD), s = sun(ms);
-    var paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+    var r = Math.min(w, h) / 2 - 2, g = cells.grid(w, h, Math.max(3, Math.round(r * 2 / 135))), cell = g.c;
+    var sin = Math.sin(cam.lat * RAD), cos = Math.cos(cam.lat * RAD);
+    // The sun, as seen from here: how high it is somewhere is then one product.
+    var s = sun(ms), turn = (s.lon - cam.lon) * RAD, flat = Math.cos(s.lat) * Math.cos(turn);
+    var sx = Math.cos(s.lat) * Math.sin(turn), sy = Math.sin(s.lat) * cos - flat * sin, sz = Math.sin(s.lat) * sin + flat * cos;
 
-    for (var j = 0; j < ny; j++) {
-      for (var i = 0; i < nx; i++) {
-        var x = (ox + (i + 0.5) * cell - w / 2) / r, y = (h / 2 - oy - (j + 0.5) * cell) / r, d = x * x + y * y;
-        if (d > 1) continue;
-        var z = Math.sqrt(1 - d), lat = Math.asin(y * cos + z * sin), lon = cam.lon + Math.atan2(x, z * cos - y * sin) / RAD;
-        var up = Math.sin(lat) * Math.sin(s.lat) + Math.cos(lat) * Math.cos(s.lat) * Math.cos((lon - s.lon) * RAD);
-        // Dusk is a scatter of both. On a light page it's the night that gets the ink.
-        var full = noise(i, j) < up / 0.36 + 0.5 === c.dark;
-        var lv = isLand(lon, lat / RAD) ? (full ? 3 : 2) : (full ? 1 : 0), big = lv === 3 ? cell - gap : dot;
-        paths[lv].rect(ox + i * cell + (cell - big) / 2, oy + j * cell + (cell - big) / 2, big, big);
+    if (!grain || grain.length !== g.nx * g.ny || grain.nx !== g.nx) {
+      grain = new Float32Array(g.nx * g.ny); grain.nx = g.nx;
+      for (var q = 0; q < grain.length; q++) grain[q] = noise(q % g.nx, Math.floor(q / g.nx));
+    }
+    var under = Globe.seenFrom(world, cam.lon);
+    cells.begin(g);
+    var dots = cells.dots, squares = cells.squares;
+    for (var j = 0, n = 0; j < g.ny; j++) {
+      for (var i = 0; i < g.nx; i++, n++) {
+        for (var k = soft < 1 ? 0 : 1; k < (soft ? 5 : 1); k++) {
+          var x = (g.ox + (i + Globe.POINTS[k][0]) * cell - w / 2) / r, y = (h / 2 - g.oy - (j + Globe.POINTS[k][1]) * cell) / r, d = x * x + y * y;
+          if (d > 1) continue;
+          var z = Math.sqrt(1 - d), part = k ? soft / 4 : 1 - soft;
+          var land = under(x, z * cos - y * sin, y * cos + z * sin) > 0;
+          // Dusk is a scatter of both. On a light page it's the night that gets the ink.
+          var lit = (x * sx + y * sy + z * sz) / 0.36 + 0.5 - grain[n];
+          lit = k ? Math.max(0, Math.min(1, lit * 5 + 0.5)) : lit > 0 ? 1 : 0;
+          var full = c.dark ? lit : 1 - lit;
+          if (land) { squares[n] += part * full; dots[n] += part * (1 - full) * 0.5; }
+          else dots[n] += part * (0.16 + 0.24 * full);
+        }
       }
     }
-    ctx.fillStyle = c.text;
-    [0.16, 0.4, 0.5, 1].forEach(function (alpha, lv) { ctx.globalAlpha = alpha; ctx.fill(paths[lv]); });
-    ctx.globalAlpha = 1;
+    cells.end(g, c.text);
 
     // Lisbon, marked like the start of a route on /travels.
     var l = (LISBON.lon - cam.lon) * RAD, p = LISBON.lat * RAD;
-    label.hidden = Math.sin(p) * sin + Math.cos(p) * cos * Math.cos(l) < 0.02;       // round the back
+    label.hidden = canvas.hidden || Math.sin(p) * sin + Math.cos(p) * cos * Math.cos(l) < 0.02;       // round the back
     if (label.hidden) return;
     var px = w / 2 + r * Math.cos(p) * Math.sin(l), py = h / 2 - r * (Math.sin(p) * cos - Math.cos(p) * sin * Math.cos(l));
-    px = ox + (Math.floor((px - ox) / cell) + 0.5) * cell; py = oy + (Math.floor((py - oy) / cell) + 0.5) * cell;
+    // It sits in a cell at rest, and slides freely in between.
+    px += (g.ox + (Math.floor((px - g.ox) / cell) + 0.5) * cell - px) * (1 - soft);
+    py += (g.oy + (Math.floor((py - g.oy) / cell) + 0.5) * cell - py) * (1 - soft);
     [[2.5, c.bg], [1.5, c.text], [0.5, c.bg]].forEach(function (q) {
       ctx.fillStyle = q[1]; ctx.fillRect(px - cell * q[0], py - cell * q[0], cell * q[0] * 2, cell * q[0] * 2);
     });
@@ -110,64 +111,80 @@
     if (!spot || label.hidden) return;
     var x = spot.x + spot.off, wide = label.offsetWidth;
     if (x + wide > spot.w) x = Math.max(0, spot.x - spot.off - wide);
-    label.style.transform = "translate(" + Math.round(x) + "px, " + Math.round(spot.y - label.offsetHeight / 4) + "px)";
+    label.style.transform = "translate(" + x.toFixed(2) + "px, " + (spot.y - label.offsetHeight / 4).toFixed(2) + "px)";
   }
 
-  function now() { run++; draw(Date.now()); }
-
-  // As the page opens, the last day runs past and stops at now.
-  function sweep() {
-    if (still.matches) return now();
-    var mine = ++run, start = null;
-    requestAnimationFrame(function step(t) {
-      if (run !== mine) return;
-      if (start === null) start = t;
-      var k = Math.min(1, (t - start) / 1800);
-      draw(Date.now() - Math.pow(1 - k, 3) * 864e5);
-      if (k < 1) requestAnimationFrame(step);
-    });
+  // Runs only while something is moving.
+  function wake() {
+    if (due || !world || canvas.hidden) return;
+    due = true;
+    requestAnimationFrame(frame);
   }
 
-  var drag = null;
+  function frame(t) {
+    due = false;
+    var dt = last ? Math.min(60, t - last) : 16, ms = Date.now(), going = false;
+    if (sweep) {
+      if (!sweep.from) sweep.from = t;
+      var k = Math.min(1, (t - sweep.from) / 1800);
+      ms -= Math.pow(1 - k, 3) * 864e5;
+      if (k === 1) sweep = null;
+      going = true;
+    }
+    if (glide) {
+      if (!Globe.coast(cam, glide, dt)) glide = null;
+      going = true;
+    }
+    if (trip) {
+      trip.t = still.matches ? 1 : Math.min(1, trip.t + dt / trip.ms);
+      var e = 1 - Math.pow(1 - trip.t, 3);
+      cam.lon = trip.lon + trip.dLon * e; cam.lat = trip.lat + trip.dLat * e;
+      if (trip.t === 1) trip = null;
+      going = true;
+    }
+    var at = cam.lon + "," + cam.lat;
+    soft = going || at !== was ? Math.min(1, soft + dt / 100) : Math.max(0, soft - dt / 220);
+    was = at;
+    draw(ms);
+    last = going || soft ? t : 0;
+    if (last) wake();
+  }
 
   canvas.addEventListener("pointerdown", function (e) {
     if (!world || e.button || !e.isPrimary) return;
-    now();      // stops whatever was moving
-    drag = { x: e.clientX, y: e.clientY, t: e.timeStamp, v: 0, due: false };
+    glide = sweep = trip = null;
+    drag = { x: e.clientX, y: e.clientY, moved: 0, flick: new Globe.Flick() };
+    drag.flick.add(e.timeStamp, cam.lon, cam.lat);
     canvas.setPointerCapture(e.pointerId);
+    wake();
   });
 
   canvas.addEventListener("mousedown", function (e) { e.preventDefault(); });     // or it selects the text
 
   canvas.addEventListener("pointermove", function (e) {
     if (!drag || !e.isPrimary) return;
-    var dx = e.clientX - drag.x, dy = e.clientY - drag.y, dt = Math.max(1, e.timeStamp - drag.t);
-    var per = 1 / ((Math.min(canvas.clientWidth, canvas.clientHeight) / 2 - 2) * RAD);
-    drag.x = e.clientX; drag.y = e.clientY; drag.t = e.timeStamp;
-    cam.lon -= dx * per; cam.lat = Math.max(-80, Math.min(80, cam.lat + dy * per));
-    drag.v = drag.v * 0.6 - dx * per / dt * 0.4;
-    if (drag.due) return;
-    drag.due = true;
-    var d = drag;
-    requestAnimationFrame(function () { d.due = false; now(); });
+    var per = 1 / ((Math.min(size.w, size.h) / 2 - 2) * RAD);
+    cam.lon -= (e.clientX - drag.x) * per;
+    cam.lat = Math.max(-80, Math.min(80, cam.lat + (e.clientY - drag.y) * per));
+    drag.moved += Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y);
+    drag.x = e.clientX; drag.y = e.clientY;
+    drag.flick.add(e.timeStamp, cam.lon, cam.lat);
+    wake();
   });
 
   canvas.addEventListener("pointerup", function (e) {
     if (!drag || !e.isPrimary) return;
-    var v = Math.max(-0.3, Math.min(0.3, drag.v)), held = e.timeStamp - drag.t > 60, last = null;
+    var v = drag.flick.speed(e.timeStamp), tap = drag.moved < 6;
     drag = null;
-    if (held || still.matches) return;
-    requestAnimationFrame(function () {      // after the last move has drawn
-      var mine = ++run;
-      requestAnimationFrame(function step(t) {
-        if (run !== mine) return;
-        var dt = last === null ? 16 : Math.min(60, t - last);
-        last = t; cam.lon += v * dt; v *= Math.exp(-dt / 260);
-        draw(Date.now());
-        if (Math.abs(v) > 0.003) requestAnimationFrame(step);
-      });
-    });
+    if (tap) { if (twice(e)) recentre(); }
+    else if (!still.matches && (v.lon || v.lat)) glide = v;
+    wake();
   });
+
+  function recentre() {
+    var dLon = ((START.lon - cam.lon + 540) % 360 + 360) % 360 - 180, dLat = START.lat - cam.lat;
+    trip = { t: 0, ms: 450 + Math.min(650, Math.hypot(dLon, dLat) * 8), lon: cam.lon, lat: cam.lat, dLon: dLon, dLat: dLat };
+  }
 
   canvas.addEventListener("pointercancel", function () { drag = null; });
 
@@ -175,7 +192,6 @@
   // Engravings are always dark on light, see reading.js.
 
   function tint(g, w, h) {
-    var c = look();
     g.globalCompositeOperation = "source-in";
     g.fillStyle = c.dark ? c.bg : c.text; g.fillRect(0, 0, w, h);
     g.globalCompositeOperation = "destination-over";
@@ -203,7 +219,7 @@
   function show(on) {
     if (on && !(img && img.naturalWidth)) return;
     front.hidden = !on; canvas.hidden = label.hidden = on;
-    if (!on) now();
+    if (!on) wake();
   }
 
   book.addEventListener("pointerenter", function (e) { if (e.pointerType !== "touch") show(true); });
@@ -213,18 +229,23 @@
 
   // ── Wiring ──
 
+  look();
   img = new Image();
   img.onload = paintBook;
   img.src = book.dataset.cover;
 
-  new MutationObserver(function () { now(); paintBook(); })
+  new MutationObserver(function () { look(); wake(); paintBook(); })
     .observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-  window.addEventListener("resize", function () { now(); paintBook(); });
+  window.addEventListener("resize", function () { resize(); paintBook(); });
   new ResizeObserver(place).observe(label);        // the temperature arrives late
-  setInterval(now, 60000);
+  setInterval(wake, 60000);
 
   fetch("/data/world.json")
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(function (raw) { world = decode(raw); sweep(); })
+    .then(function (raw) {
+      world = Globe.decode(raw);
+      if (!still.matches) sweep = {};
+      resize();
+    })
     .catch(function () { canvas.remove(); label.hidden = false; });
 })();

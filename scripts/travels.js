@@ -13,7 +13,7 @@
   var box = document.querySelector(".js-world");
   if (!box) return;
   var canvas = box.querySelector("canvas");
-  var ctx = canvas.getContext("2d");
+  var raster = new Globe.Cells(canvas), ctx = raster.ctx;
   var still = matchMedia("(prefers-reduced-motion: reduce)");
 
   var RAD = Math.PI / 180;
@@ -44,8 +44,9 @@
   var spin = null;     // the turn as the page opens
   var idle = false;    // drifting, until someone uses the globe or the table
   var over = false;    // pointing at the globe holds it still
-  var calm = false;    // nothing but the drift is moving
-  var glide = 0;       // degrees per ms left over after a drag
+  var glide = null;    // degrees per ms left over after a drag
+  var soft = 0;        // 0 crisp, 1 fading cells while it turns, see globe.js
+  var was = "";
   var view = "globe";
   var mix = 0;         // 0 globe, 1 map; in between, cells swap at random
   var open = null;     // the open country
@@ -58,33 +59,16 @@
   // ── Data ──
 
   function decode(raw) {
-    var grid = new Uint8Array(raw.w * raw.h), at = 0, i = 0;
-    var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    var value = {};
-    for (var a = 0; a < 64; a++) value[alphabet[a]] = a;
-    function next() {
-      var n = 0, shift = 0, v;
-      do { v = value[raw.runs[i++]]; n |= (v & 31) << shift; shift += 5; } while (v & 32);
-      return n;
-    }
-    while (i < raw.runs.length) {
-      var id = next(), run = next();
-      grid.fill(id, at, at + run);
-      at += run;
-    }
+    var out = Globe.decode(raw);
     var countries = [null];
     raw.countries.forEach(function (c) {
       countries.push({ code: c[0], name: c[1], lon: c[2], lat: c[3], reach: c[4], row: rows[c[0]] || null });
     });
-    return { w: raw.w, h: raw.h, grid: grid, countries: countries };
+    out.countries = countries;
+    return out;
   }
 
-  function idAt(lon, lat) {
-    var x = Math.floor((lon + 180) / 360 * world.w) % world.w;
-    if (x < 0) x += world.w;
-    var y = Math.min(world.h - 1, Math.max(0, Math.floor((90 - lat) / 180 * world.h)));
-    return world.grid[y * world.w + x];
-  }
+  function idAt(lon, lat) { return Globe.idAt(world, lon, lat); }
 
   // ── Projections ──
   // Both work backwards, from a point on screen to a place, because every cell
@@ -153,83 +137,93 @@
     return n - Math.floor(n);
   }
 
-  // The cells of a view: size, how many, and where the first one starts.
-  function cells(proj) {
-    var c = proj.cell(), nx = Math.floor(size.w / c), ny = Math.floor(size.h / c);
-    return { c: c, nx: nx, ny: ny, ox: (size.w - nx * c) / 2, oy: (size.h - ny * c) / 2, gap: c > 3 ? 1 : 0.6 };
-  }
+  function cells(proj) { return raster.grid(size.w, size.h, proj.cell()); }
 
   // `keep` decides which cells this view owns while the two are swapping.
   function drawLand(proj, keep) {
-    var f = proj.frame(), at = { lon: 0, lat: 0 };
-    var g = cells(proj), c = g.c, nx = g.nx, ny = g.ny, ox = g.ox, oy = g.oy, gap = g.gap;
-    var paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D(), new Path2D()];
-    var dot = c > 3 ? 1.5 : 1, met = {}, ids = new Uint8Array(nx * ny), x, y, i, j;
-    // How far a cell steps back from a border, in whole device pixels.
-    var dpr = canvas.width / size.w, back = Math.max(1, Math.round(c * 0.2 * dpr)) / dpr;
+    var f = proj.frame(), at = { lon: 0, lat: 0 }, g = cells(proj), c = g.c, nx = g.nx, ny = g.ny;
+    var i, j, k, n, total = nx * ny, hits = new Float32Array(world.countries.length);
+    var ids = Globe.POINTS.map(function (_p, k) { return (k ? soft : soft < 1) ? new Uint8Array(total) : null; });
 
     // The open country fills in from where the route lands.
     var land = open && fill < 1 ? proj.to(way(proj).end.lon, way(proj).end.lat, f) : null;
     var spread = land && fill * (open.reach * 2 + 3) * RAD * (f.r || f.k);
 
-    // Whether the next cell is another country that would otherwise blend in.
-    function border(id, i, j) {
-      var n = i >= 0 && j >= 0 && i < nx && j < ny && ids[j * nx + i];
-      return n && n !== id && level[n] === level[id];
-    }
-
-    function put(id, i, j) {
+    var under = proj === globe && Globe.seenFrom(world, cam.lon);
+    raster.begin(g);
+    function ink(id, n, x, y, part) {
       var lv = level[id];
-      x = ox + i * c; y = oy + j * c;
       if (lv === 3 && land && !(fill > 0 && Math.hypot(x - land.x, y - land.y) < spread)) lv = 2;
-      if (lv < 2) paths[lv].rect(x + (c - dot) / 2, y + (c - dot) / 2, dot, dot);
-      else {
-        var edge = lv === 3 ? 0 : gap / 2;
-        var L = border(id, i - 1, j), R = border(id, i + 1, j), T = border(id, i, j - 1), B = border(id, i, j + 1);
-        var l = x + (L ? back : edge), r = x + c - (R ? back : edge);
-        var t = y + (T ? back : edge), b = y + c - (B ? back : edge), p = paths[lv];
-        // Where a border turns around this cell, its corner steps back too, or
-        // the line would look rounded.
-        p.moveTo(l, t);
-        if (!L && !T && border(id, i - 1, j - 1)) { p.moveTo(l, y + back); p.lineTo(x + back, y + back); p.lineTo(x + back, t); }
-        if (!R && !T && border(id, i + 1, j - 1)) { p.lineTo(x + c - back, t); p.lineTo(x + c - back, y + back); p.lineTo(r, y + back); }
-        else p.lineTo(r, t);
-        if (!R && !B && border(id, i + 1, j + 1)) { p.lineTo(r, y + c - back); p.lineTo(x + c - back, y + c - back); p.lineTo(x + c - back, b); }
-        else p.lineTo(r, b);
-        if (!L && !B && border(id, i - 1, j + 1)) { p.lineTo(x + back, b); p.lineTo(x + back, y + c - back); p.lineTo(l, y + c - back); }
-        else p.lineTo(l, b);
-        p.closePath();
+      if (lv === 0) raster.dots[n] += part * 0.16;
+      else if (lv === 1) raster.dots[n] += part * 0.55;
+      else if (lv === 3) raster.solid[n] += part;
+      else raster.squares[n] += lv === 2 ? part : part * 0.38;
+    }
+
+    for (k = 0; k < 5; k++) {
+      if (!ids[k]) continue;
+      var own = ids[k], part = k ? soft / 4 : 1 - soft, dx = g.ox + Globe.POINTS[k][0] * c, dy = g.oy + Globe.POINTS[k][1] * c;
+      for (j = 0, n = 0; j < ny; j++) {
+        for (i = 0; i < nx; i++, n++) {
+          if (keep && !keep(noise(i, j))) continue;
+          var x = dx + i * c, y = dy + j * c;
+          var id;
+          if (under) {      // globe.from and idAt in one, but much faster
+            var a = (x - size.w / 2) / f.r, b = (size.h / 2 - y) / f.r, d = a * a + b * b;
+            if (d > 1) continue;
+            var z = Math.sqrt(1 - d);
+            id = under(a, z * f.cos - b * f.sin, b * f.cos + z * f.sin);
+          } else {
+            if (!proj.from(x, y, f, at)) continue;
+            id = idAt(at.lon, at.lat);
+          }
+          own[n] = id; hits[id] += part;
+          // Sea gets a faint dot on the globe, so it reads as a ball.
+          if (id || proj === globe) ink(id, n, x, y, part);
+        }
       }
     }
 
-    for (j = 0; j < ny; j++) {
-      for (i = 0; i < nx; i++) {
-        if (keep && !keep(noise(i, j))) continue;
-        if (!proj.from(ox + (i + 0.5) * c, oy + (j + 0.5) * c, f, at)) continue;
-        var id = idAt(at.lon, at.lat);
-        met[id] = true;
-        ids[j * nx + i] = id;
-        // Sea gets a faint dot on the globe, so it reads as a ball.
-        if (!id && proj === globe) put(0, i, j);
-      }
-    }
-    for (j = 0; j < ny; j++) {
-      for (i = 0; i < nx; i++) if (ids[j * nx + i]) put(ids[j * nx + i], i, j);
-    }
-
-    // A country smaller than a cell still gets one.
+    // A country smaller than a cell still gets one, shared between the cells it's
+    // passing over while it moves.
     if (!keep) world.countries.forEach(function (k, id) {
-      if (!k || !k.row || met[id]) return;
-      var p = proj.to(k.lon, k.lat, f);
-      i = Math.floor((p.x - ox) / c); j = Math.floor((p.y - oy) / c);
-      if (p.seen && i >= 0 && j >= 0 && i < nx && j < ny) put(id, i, j);
+      if (!k || !k.row || hits[id] >= 1) return;
+      var p = proj.to(k.lon, k.lat, f), u = (p.x - g.ox) / c, v = (p.y - g.oy) / c, short = 1 - hits[id];
+      function put(i, j, part) {
+        if (part > 0 && i >= 0 && j >= 0 && i < nx && j < ny) ink(id, j * nx + i, p.x, p.y, part * short);
+      }
+      if (!p.seen) return;
+      put(Math.floor(u), Math.floor(v), 1 - soft);
+      var a = Math.floor(u - 0.5), b = Math.floor(v - 0.5), s = u - 0.5 - a, t = v - 0.5 - b;
+      put(a, b, soft * (1 - s) * (1 - t)); put(a + 1, b, soft * s * (1 - t));
+      put(a, b + 1, soft * (1 - s) * t); put(a + 1, b + 1, soft * s * t);
     });
+    raster.end(g, colors.text);
 
-    ctx.fillStyle = colors.text;
-    [0.16, 0.55, 1, 1, 0.38].forEach(function (alpha, lv) {
-      ctx.globalAlpha = alpha;
-      ctx.fill(paths[lv]);
-    });
+    // A line between neighbours that would otherwise blend into one.
+    function border(n, m) {
+      var sum = 0;
+      for (var k = 0; k < 5; k++) {
+        var own = ids[k];
+        if (own && own[n] && own[m] && own[n] !== own[m] && level[own[n]] > 1 && level[own[n]] === level[own[m]]) sum += k ? soft / 4 : 1 - soft;
+      }
+      return sum;
+    }
+    var back = Math.max(1, Math.round(c * 0.2 * g.dpr)) / g.dpr;
+    ctx.globalCompositeOperation = "destination-out";
+    for (j = 0, n = 0; j < ny; j++) {
+      for (i = 0; i < nx; i++, n++) {
+        if (!raster.squares[n] && !raster.solid[n]) continue;
+        // Each line runs a little past its ends, so corners come out square.
+        if (i + 1 < nx && (a = border(n, n + 1))) {
+          ctx.globalAlpha = a; ctx.fillRect(g.ox + (i + 1) * c - back, g.oy + j * c - back, back * 2, c + back * 2);
+        }
+        if (j + 1 < ny && (a = border(n, n + nx))) {
+          ctx.globalAlpha = a; ctx.fillRect(g.ox + i * c - back, g.oy + (j + 1) * c - back, c + back * 2, back * 2);
+        }
+      }
+    }
+    ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = 1;
   }
 
@@ -406,15 +400,17 @@
     var p = proj.to(k.lon, k.lat, proj.frame());
     if (!p.seen || p.x < 0 || p.y < 0 || p.x > size.w || p.y > size.h) return;
     var lh = colors.lh, w = ctx.measureText(text).width + colors.ch * 2;
-    var x = Math.round(Math.max(0, Math.min(size.w - w, p.x + 14)));
-    var y = Math.round(p.y - lh - 14);
+    var dpr = canvas.width / size.w;
+    function snap(v) { return Math.round(v * dpr) / dpr; }
+    var x = snap(Math.max(0, Math.min(size.w - w, p.x + 14)));
+    var y = snap(p.y - lh - 14);
     // Sit below instead if the route passes where the name would go.
     var f = proj.frame(), crossed = k === open && way(proj).points.some(function (at) {
       var q = proj.to(at.lon, at.lat, f);
       return q.seen && q.x > x - 8 && q.x < x + w + 8 && q.y > y - 8 && q.y < y + lh + 8;
     });
-    if (crossed) y = Math.round(Math.min(size.h - lh, p.y + 14));
-    if (y < 0) y = Math.round(Math.min(size.h - lh, p.y + 14));
+    if (crossed) y = snap(Math.min(size.h - lh, p.y + 14));
+    if (y < 0) y = snap(Math.min(size.h - lh, p.y + 14));
     ctx.fillStyle = colors.bg;
     ctx.fillRect(x - 2, y - 2, w + 4, lh + 4);
     ctx.fillStyle = colors.text;
@@ -460,8 +456,6 @@
   function turn(from, to) { return ((to - from + 540) % 360 + 360) % 360 - 180; }
 
   function frame(now) {
-    // The drift is slow enough for 20 or so frames a second.
-    if (calm && last && now - last < 40) { dirty = false; wake(); return; }
     var dt = last ? Math.min(60, now - last) : 16, moving = false;
     var jump = still.matches, drift = idle && !over && !jump && view === "globe";
     if (drift) { aim.lon += DRIFT * dt; cam.lon += DRIFT * dt; }
@@ -475,9 +469,8 @@
       moving = true;
     } else {
       if (glide) {
-        aim.lon += glide * dt; cam.lon = aim.lon;
-        glide *= Math.exp(-dt / 260);
-        if (Math.abs(glide) < 0.003 || jump) glide = 0;
+        if (jump || !Globe.coast(cam, glide, dt)) glide = null;
+        aim.lon = cam.lon; aim.lat = cam.lat;
       }
       // Each move ends at a set time. Easing in forever would leave the grid
       // shimmering long after the globe looks still.
@@ -506,9 +499,13 @@
       moving = true;
     }
 
+    var at = [cam.lon, cam.lat, cam.zoom].join();
+    soft = at !== was ? Math.min(1, soft + dt / 100) : Math.max(0, soft - dt / 220);
+    was = at;
+    if (soft) moving = true;
+
     draw();
     dirty = false;
-    calm = drift && !moving;
     last = moving || drift ? now : 0;
     if (moving || drift) wake();
   }
@@ -524,7 +521,7 @@
   }
 
   function look(to) {
-    spin = null; glide = 0;
+    spin = null; glide = null;
     aim = { lon: to.lon, lat: Math.max(-70, Math.min(70, to.lat)), zoom: to.zoom };
     var dLon = turn(cam.lon, aim.lon), dLat = aim.lat - cam.lat, far = Math.hypot(dLon, dLat);
     trip = {
@@ -582,11 +579,12 @@
     return proj.from(x, y, f, at) ? world.countries[idAt(at.lon, at.lat)] : null;
   }
 
-  var drag = null;
+  var drag = null, twice = Globe.twice();
 
   canvas.addEventListener("pointerdown", function (e) {
     if (!world || e.button || !e.isPrimary) return;
-    drag = { x: e.clientX, y: e.clientY, t: e.timeStamp, moved: 0, v: 0 };
+    drag = { x: e.clientX, y: e.clientY, moved: 0, flick: new Globe.Flick() };
+    glide = null;
     canvas.setPointerCapture(e.pointerId);
   });
 
@@ -603,16 +601,16 @@
       if (k !== hover) { hover = k; wake(); }
       return;
     }
-    var dx = e.clientX - drag.x, dy = e.clientY - drag.y, dt = Math.max(1, e.timeStamp - drag.t);
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.moved += Math.abs(dx) + Math.abs(dy);
-    drag.x = e.clientX; drag.y = e.clientY; drag.t = e.timeStamp;
+    drag.x = e.clientX; drag.y = e.clientY;
     if (view === "map" || drag.moved < 4) return;
     var per = 1 / (globe.frame().r * RAD);
-    spin = null; glide = 0; hover = null; idle = false; trip = null;
+    spin = null; glide = null; hover = null; idle = false; trip = null;
     canvas.style.cursor = "grabbing";
     cam.lon -= dx * per; cam.lat = Math.max(-80, Math.min(80, cam.lat + dy * per));
     aim.lon = cam.lon; aim.lat = cam.lat; aim.zoom = cam.zoom;
-    drag.v = drag.v * 0.6 - dx * per / dt * 0.4;
+    drag.flick.add(e.timeStamp, cam.lon, cam.lat);
     wake();
   });
 
@@ -621,12 +619,15 @@
     var d = drag; drag = null;
     canvas.style.cursor = "";
     if (d.moved < 6) {
+      // The first tap may have opened a country, so this closes it again.
+      if (twice(e) && view === "globe") { selectContinent(null); look(START); hover = null; return; }
       var k = pick(e);
       if (k && k.row) showRow(k.row);
       else if (open) showRow(open.row);
       else if (e.pointerType === "touch") { hover = k; wake(); }
-    } else if (view === "globe" && e.timeStamp - d.t < 60) {
-      glide = Math.max(-0.3, Math.min(0.3, d.v)); wake();     // a hard flick is a quarter turn, not ten
+    } else if (view === "globe") {
+      var v = d.flick.speed(e.timeStamp);
+      if (v.lon || v.lat) { glide = v; wake(); }
     }
   });
 
@@ -686,7 +687,7 @@
   }
 
   function setView(name) {
-    view = name; hover = null; glide = 0; corner = null;
+    view = name; hover = null; glide = null; corner = null;
     box.querySelectorAll("[data-view]").forEach(function (b) {
       b.setAttribute("aria-checked", String(b.dataset.view === name));
     });
