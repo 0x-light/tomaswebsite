@@ -15,13 +15,17 @@ import json
 import re
 import struct
 import unicodedata
+from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = "https://palmeirim.com"
 EMAIL = "tomas@palmeirim.com"
 
-e = html.escape
+
+def e(text):
+    """Escaped for a page, with a proper apostrophe."""
+    return html.escape(re.sub(r"(?<=\w)'(?=\w)", "’", text))
 
 
 # ── Content ──
@@ -402,7 +406,7 @@ def world_figure():
 
 TRAVELS_BODY = (
     world_figure()
-    + '<div class="travels">' + section("Travels", "<p>Places I've been.</p>" + continents_table() + places_table()) + "</div>"
+    + '<div class="travels">' + section("Travels", "<p>Places I’ve been.</p>" + continents_table() + places_table()) + "</div>"
 )
 
 
@@ -491,7 +495,26 @@ def about_body():
     )
 
 
-WORK_BODY = "<p>Things I've worked on.</p>" + work_table()
+WORK_BODY = "<p>Things I’ve worked on.</p>" + work_table()
+
+
+def tokens_picture(weeks=53):
+    """The last year of data/tokens.json, made by build_tokens.py, from a Monday."""
+    days = {date.fromisoformat(day): sum(tools.values()) for day, tools in json.loads((ROOT / "data/tokens.json").read_text()).items()}
+    last = max(days)
+    start = max(min(days), last - timedelta(weeks=weeks - 1))
+    monday = start - timedelta(start.weekday())
+    counts = [days.get(monday + timedelta(n), 0) for n in range((last - monday).days + 1)]
+    total = f"{sum(counts) / 1e6:.0f}M"
+    first = max(monday, min(days))
+    since = f"{first.day} {first:%B}"
+    return (
+        '<figure class="tokens js-tokens">'
+        f'<canvas role="img" aria-label="AI output tokens each day." '
+        f'data-start="{monday}" data-days="{",".join(map(str, counts))}"></canvas>'
+        f'<figcaption>{total} <span class="tokens__what">output tokens since {since}</span></figcaption></figure>'
+    )
+
 
 DIA_LINKS = [("Dia", "/dia"), ("Privacy policy", "/dia-privacy"), ("Terms of use", "/dia-terms"), ("Support", "/dia-support")]
 
@@ -513,7 +536,7 @@ PAGES = {
     ),
     "work": page(
         "work", "Work · Tomás Thor Palmeirim", "Things Tomás Thor Palmeirim has worked on.",
-        "work", section("Work", WORK_BODY),
+        "work", section("Work", WORK_BODY) + tokens_picture(), scripts=("/scripts/work.js",), kind="work",
     ),
     "reading": page(
         "reading", "Reading · Tomás Thor Palmeirim", "Books Tomás Thor Palmeirim liked, each with a short note.",

@@ -16,7 +16,7 @@
   var cells = new Globe.Cells(canvas), ctx = cells.ctx, size = { w: 0, h: 0 };
   var sweep = null;      // the last day running past, as the page opens
   var drag = null, glide = null, trip = null, twice = Globe.twice();
-  var soft = 0;          // 0 crisp, 1 fading cells while it moves, see globe.js
+  var loose = 0;         // 0 Lisbon sits in a cell, 1 it slides freely, while the globe moves
   var due = false, last = 0, was = "";
 
   // ── Colours ──
@@ -75,18 +75,13 @@
     var dots = cells.dots, squares = cells.squares;
     for (var j = 0, n = 0; j < g.ny; j++) {
       for (var i = 0; i < g.nx; i++, n++) {
-        for (var k = soft < 1 ? 0 : 1; k < (soft ? 5 : 1); k++) {
-          var x = (g.ox + (i + Globe.POINTS[k][0]) * cell - w / 2) / r, y = (h / 2 - g.oy - (j + Globe.POINTS[k][1]) * cell) / r, d = x * x + y * y;
-          if (d > 1) continue;
-          var z = Math.sqrt(1 - d), part = k ? soft / 4 : 1 - soft;
-          var land = under(x, z * cos - y * sin, y * cos + z * sin) > 0;
-          // Dusk is a scatter of both. On a light page it's the night that gets the ink.
-          var lit = (x * sx + y * sy + z * sz) / 0.36 + 0.5 - grain[n];
-          lit = k ? Math.max(0, Math.min(1, lit * 5 + 0.5)) : lit > 0 ? 1 : 0;
-          var full = c.dark ? lit : 1 - lit;
-          if (land) { squares[n] += part * full; dots[n] += part * (1 - full) * 0.5; }
-          else dots[n] += part * (0.16 + 0.24 * full);
-        }
+        var x = (g.ox + (i + 0.5) * cell - w / 2) / r, y = (h / 2 - g.oy - (j + 0.5) * cell) / r, d = x * x + y * y;
+        if (d > 1) continue;
+        var z = Math.sqrt(1 - d), land = under(x, z * cos - y * sin, y * cos + z * sin) > 0;
+        // Dusk is a scatter of both. On a light page it's the night that gets the ink.
+        var lit = (x * sx + y * sy + z * sz) / 0.36 + 0.5 > grain[n], full = lit === c.dark;
+        if (land && full) squares[n] = 1;
+        else dots[n] = land ? 0.5 : full ? 0.4 : 0.16;
       }
     }
     cells.end(g, c.text);
@@ -96,13 +91,14 @@
     label.hidden = canvas.hidden || Math.sin(p) * sin + Math.cos(p) * cos * Math.cos(l) < 0.02;       // round the back
     if (label.hidden) return;
     var px = w / 2 + r * Math.cos(p) * Math.sin(l), py = h / 2 - r * (Math.sin(p) * cos - Math.cos(p) * sin * Math.cos(l));
-    // It sits in a cell at rest, and slides freely in between.
-    px += (g.ox + (Math.floor((px - g.ox) / cell) + 0.5) * cell - px) * (1 - soft);
-    py += (g.oy + (Math.floor((py - g.oy) / cell) + 0.5) * cell - py) * (1 - soft);
+    // It sits in a cell at rest and slides freely in between, always on whole pixels.
+    px += (g.ox + Math.floor((px - g.ox) / cell) * cell - px + cell / 2) * (1 - loose);
+    py += (g.oy + Math.floor((py - g.oy) / cell) * cell - py + cell / 2) * (1 - loose);
+    px = Math.round((px - cell / 2) * g.dpr) / g.dpr + cell / 2; py = Math.round((py - cell / 2) * g.dpr) / g.dpr + cell / 2;
     [[2.5, c.bg], [1.5, c.text], [0.5, c.bg]].forEach(function (q) {
       ctx.fillStyle = q[1]; ctx.fillRect(px - cell * q[0], py - cell * q[0], cell * q[0] * 2, cell * q[0] * 2);
     });
-    spot = { x: px, y: canvas.offsetTop + py, off: cell * 3, w: w };
+    spot = { x: canvas.offsetLeft + px, y: canvas.offsetTop + py, off: cell * 3, w: side.clientWidth };
     place();
   }
 
@@ -111,7 +107,7 @@
     if (!spot || label.hidden) return;
     var x = spot.x + spot.off, wide = label.offsetWidth;
     if (x + wide > spot.w) x = Math.max(0, spot.x - spot.off - wide);
-    label.style.transform = "translate(" + x.toFixed(2) + "px, " + (spot.y - label.offsetHeight / 4).toFixed(2) + "px)";
+    label.style.transform = "translate(" + Math.round(x) + "px, " + Math.round(spot.y - label.offsetHeight / 4) + "px)";
   }
 
   // Runs only while something is moving.
@@ -143,10 +139,10 @@
       going = true;
     }
     var at = cam.lon + "," + cam.lat;
-    soft = going || at !== was ? Math.min(1, soft + dt / 100) : Math.max(0, soft - dt / 220);
+    loose = going || at !== was ? Math.min(1, loose + dt / 100) : Math.max(0, loose - dt / 220);
     was = at;
     draw(ms);
-    last = going || soft ? t : 0;
+    last = going || loose ? t : 0;
     if (last) wake();
   }
 

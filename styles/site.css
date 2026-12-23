@@ -18,7 +18,20 @@
   --font: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
   --fs: 14px;
   --lh: 18px;
-  --measure: 76ch;
+  --measure: 72ch;
+
+  /* The space around every page, and how far down the bar on top reaches. */
+  --edge: 1ch;
+  --above: calc(var(--lh) / 2);
+  --bar: calc(var(--above) + var(--lh) * 1.5);
+
+  /* On wide screens the globes on / and /travels are the same size, in the same
+     place, and as tall as fits without scrolling. */
+  --globe: max(320px, calc(100vh - var(--lh) * 11.5));
+}
+
+@media (min-width: 800px) {
+  :root { --edge: 4ch; --above: calc(var(--lh) * 2); }
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -26,7 +39,8 @@
 html {
   background: var(--bg);
   color: var(--text);
-  scroll-padding-top: calc(var(--lh) * 3);
+  scroll-padding-top: calc(var(--bar) + var(--lh));
+  scrollbar-gutter: stable;      /* so pages that scroll are as wide as ones that don't */
   -webkit-text-size-adjust: 100%;
 }
 
@@ -113,8 +127,8 @@ h1, h2 { font: inherit; }
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0 3ch;
-  max-width: calc(var(--measure) + 2ch);
-  padding: calc(var(--lh) / 2) 1ch;
+  max-width: calc(var(--measure) + var(--edge) * 2);
+  padding: var(--above) var(--edge) calc(var(--lh) / 2);
   background: var(--bg);
 }
 
@@ -125,8 +139,22 @@ h1, h2 { font: inherit; }
 .page {
   flex: 1;
   width: 100%;
-  max-width: calc(var(--measure) + 2ch);
-  padding: var(--lh) 1ch calc(var(--lh) * 3);
+  max-width: calc(var(--measure) + var(--edge) * 2);
+  padding: var(--lh) var(--edge) calc(var(--lh) * 3);
+}
+
+@media (min-width: 800px) { .page { padding-bottom: calc(var(--lh) * 1.5); } }
+
+/* Pages with a picture: the text on the left is as wide as on any other page,
+   and the picture gets the rest, with as much space on its right as on its left. */
+@media (min-width: 1100px) {
+  .page--about, .page--work, .page--reading, .page--travels {
+    display: grid;
+    grid-template-columns: minmax(0, var(--measure)) minmax(0, 1fr);
+    gap: 0 var(--edge);
+    max-width: none;
+  }
+  .tokens, .covers, .about__side { position: sticky; top: calc(var(--bar) + var(--lh)); align-self: start; }
 }
 
 .page p + p,
@@ -313,7 +341,7 @@ kbd {
 
 .filter__input::placeholder { color: var(--muted); opacity: 1; }
 
-.filter + .tbl { margin-top: calc(var(--lh) / 2); }
+.filter:not([hidden]) + .tbl { margin-top: calc(var(--lh) / 2); }
 
 .empty { color: var(--muted); margin-bottom: calc(var(--lh) / 2); }
 
@@ -331,10 +359,10 @@ kbd {
 
 .world {
   position: sticky;
-  top: calc(var(--lh) * 2);
+  top: var(--bar);
   z-index: 1;
-  margin: calc(var(--lh) * -1) -1ch var(--lh);
-  padding: 0 1ch calc(var(--lh) / 2);
+  margin: calc(var(--lh) * -1) calc(var(--edge) * -1) var(--lh);
+  padding: 0 var(--edge) calc(var(--lh) / 2);
   background: var(--bg);
   border-bottom: 1px solid var(--rule);
 }
@@ -352,7 +380,7 @@ kbd {
 .world.is-map .world__canvas { cursor: default; touch-action: auto; }   /* nothing to turn */
 
 /* Sticky things cover the top of the page, so rows scroll to below them. */
-html:has(.world) { scroll-padding-top: calc(40vh + var(--lh) * 5); }
+html:has(.world) { scroll-padding-top: calc(40vh + var(--bar) + var(--lh) * 3); }
 
 /* One mark per country, solid for the ones I've been to. */
 .tally {
@@ -368,26 +396,19 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--lh) * 5); }
 }
 
 @media (min-width: 1100px) {
-  .page--travels {
-    display: grid;
-    grid-template-columns: minmax(0, var(--measure)) minmax(0, 1fr);
-    gap: 0 6ch;
-    max-width: 1800px;
-  }
   .travels { grid-area: 1 / 1; }
   .world {
     grid-area: 1 / 2;
-    align-self: start;
     /* Sticks exactly where it starts, and is short enough to clear the footer,
        so it never moves while the table scrolls. */
-    top: calc(var(--lh) * 3);
+    top: calc(var(--bar) + var(--lh));
     margin: 0;
-    padding: 0 1ch 0 0;
+    padding: 0 2ch;
     border: 0;
   }
-  .world__canvas { height: calc(100vh - var(--lh) * 10.5); min-height: 320px; }
+  .world__canvas { height: var(--globe); }
   .world__view { justify-content: center; }
-  html:has(.world) { scroll-padding-top: calc(var(--lh) * 3); }
+  html:has(.world) { scroll-padding-top: calc(var(--bar) + var(--lh)); }
 }
 
 /* ── Covers ── */
@@ -399,15 +420,9 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--lh) * 5); }
 .note .cover { float: left; height: 240px; margin: calc(var(--lh) / 2) 2ch 0 0; }
 
 @media (min-width: 1100px) {
-  .page--reading {
-    display: grid;
-    grid-template-columns: minmax(0, var(--measure)) minmax(0, 1fr);
-    gap: 0 6ch;
-    max-width: 1800px;
-  }
   .note .cover { display: none; }
-  .covers { display: block; position: sticky; top: calc(var(--lh) * 3); align-self: start; }
-  .covers__shelf { display: flex; flex-wrap: wrap; gap: 12px; }
+  .covers { display: block; }
+  .covers__shelf { display: flex; flex-wrap: wrap; gap: 8px; max-width: 960px; }
   .covers__shelf .cover { height: 120px; }
   .covers__shelf > div { cursor: pointer; }
   .covers__shelf > .is-near .cover,
@@ -456,13 +471,19 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--lh) * 5); }
 @media (prefers-reduced-motion: reduce) { .about__cover { animation: none; } }
 
 @media (min-width: 1100px) {
-  .page--about {
-    display: grid;
-    grid-template-columns: minmax(0, var(--measure)) minmax(0, 1fr);
-    gap: 0 6ch;
-    max-width: 1800px;
-  }
-  .daylight { height: calc(100vh - var(--lh) * 9); min-height: 320px; margin: 0; }
+  .about__side { position: sticky; }
+  .daylight { width: calc(100% - 4ch); height: var(--globe); margin: 0 2ch; }
+}
+
+/* ── Work ── */
+
+.tokens { margin-top: calc(var(--lh) * 2); }
+.tokens canvas { display: block; }
+.tokens figcaption { margin-top: calc(var(--lh) / 2); }
+.tokens__what { color: var(--muted); }
+
+@media (min-width: 1100px) {
+  .tokens { margin: 0; }
 }
 
 /* ── Medici ── */
@@ -596,8 +617,8 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--lh) * 5); }
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0 2ch;
-  max-width: calc(var(--measure) + 2ch);
-  padding: var(--lh) 1ch;
+  max-width: calc(var(--measure) + var(--edge) * 2);
+  padding: var(--lh) var(--edge) max(var(--lh), var(--above));
   color: var(--muted);
 }
 

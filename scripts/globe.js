@@ -32,7 +32,7 @@
   }
 
   // The same for a point on the globe as seen from `lon`: `x` across, `z` towards
-  // the middle meridian, `up` the sine of the latitude. It runs some eighty
+  // the middle meridian, `up` the sine of the latitude. It runs some twenty
   // thousand times a frame, so it looks rows up and estimates the angle, to
   // within a fiftieth of a degree.
   var FINE = 8192;
@@ -62,11 +62,8 @@
   // Drawing twenty thousand squares one by one is slow. Instead each cell is one
   // pixel of a tiny picture, blown up, and a mask cuts the gaps between them.
   //
-  // At rest a cell is on or off, judged by its middle. While the globe turns
-  // it's judged by four points, so it fades as a coast passes under it. Without
-  // that, coasts jump a whole cell at a time.
-
-  var POINTS = [[0.5, 0.5], [0.375, 0.125], [0.875, 0.375], [0.625, 0.875], [0.125, 0.625]];
+  // A cell is land or sea, judged by its middle, and never something in between:
+  // fading the ones on a coast makes the globe look blurry as it turns.
 
   function Cells(canvas) {
     this.canvas = canvas;
@@ -182,5 +179,5 @@
     };
   }
 
-  window.Globe = { decode: decode, idAt: idAt, seenFrom: seenFrom, Cells: Cells, POINTS: POINTS, Flick: Flick, coast: coast, twice: twice };
+  window.Globe = { decode: decode, idAt: idAt, seenFrom: seenFrom, Cells: Cells, Flick: Flick, coast: coast, twice: twice };
 })();

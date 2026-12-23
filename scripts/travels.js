@@ -45,8 +45,6 @@
   var idle = false;    // drifting, until someone uses the globe or the table
   var over = false;    // pointing at the globe holds it still
   var glide = null;    // degrees per ms left over after a drag
-  var soft = 0;        // 0 crisp, 1 fading cells while it turns, see globe.js
-  var was = "";
   var view = "globe";
   var mix = 0;         // 0 globe, 1 map; in between, cells swap at random
   var open = null;     // the open country
@@ -142,8 +140,7 @@
   // `keep` decides which cells this view owns while the two are swapping.
   function drawLand(proj, keep) {
     var f = proj.frame(), at = { lon: 0, lat: 0 }, g = cells(proj), c = g.c, nx = g.nx, ny = g.ny;
-    var i, j, k, n, total = nx * ny, hits = new Float32Array(world.countries.length);
-    var ids = Globe.POINTS.map(function (_p, k) { return (k ? soft : soft < 1) ? new Uint8Array(total) : null; });
+    var i, j, n, own = new Uint8Array(nx * ny), hits = new Uint8Array(world.countries.length);
 
     // The open country fills in from where the route lands.
     var land = open && fill < 1 ? proj.to(way(proj).end.lon, way(proj).end.lat, f) : null;
@@ -151,63 +148,45 @@
 
     var under = proj === globe && Globe.seenFrom(world, cam.lon);
     raster.begin(g);
-    function ink(id, n, x, y, part) {
+    function ink(id, n, x, y) {
       var lv = level[id];
       if (lv === 3 && land && !(fill > 0 && Math.hypot(x - land.x, y - land.y) < spread)) lv = 2;
-      if (lv === 0) raster.dots[n] += part * 0.16;
-      else if (lv === 1) raster.dots[n] += part * 0.55;
-      else if (lv === 3) raster.solid[n] += part;
-      else raster.squares[n] += lv === 2 ? part : part * 0.38;
+      if (lv === 0) raster.dots[n] = 0.16;
+      else if (lv === 1) raster.dots[n] = 0.55;
+      else if (lv === 3) raster.solid[n] = 1;
+      else raster.squares[n] = lv === 2 ? 1 : 0.38;
     }
 
-    for (k = 0; k < 5; k++) {
-      if (!ids[k]) continue;
-      var own = ids[k], part = k ? soft / 4 : 1 - soft, dx = g.ox + Globe.POINTS[k][0] * c, dy = g.oy + Globe.POINTS[k][1] * c;
-      for (j = 0, n = 0; j < ny; j++) {
-        for (i = 0; i < nx; i++, n++) {
-          if (keep && !keep(noise(i, j))) continue;
-          var x = dx + i * c, y = dy + j * c;
-          var id;
-          if (under) {      // globe.from and idAt in one, but much faster
-            var a = (x - size.w / 2) / f.r, b = (size.h / 2 - y) / f.r, d = a * a + b * b;
-            if (d > 1) continue;
-            var z = Math.sqrt(1 - d);
-            id = under(a, z * f.cos - b * f.sin, b * f.cos + z * f.sin);
-          } else {
-            if (!proj.from(x, y, f, at)) continue;
-            id = idAt(at.lon, at.lat);
-          }
-          own[n] = id; hits[id] += part;
-          // Sea gets a faint dot on the globe, so it reads as a ball.
-          if (id || proj === globe) ink(id, n, x, y, part);
+    for (j = 0, n = 0; j < ny; j++) {
+      for (i = 0; i < nx; i++, n++) {
+        if (keep && !keep(noise(i, j))) continue;
+        var x = g.ox + (i + 0.5) * c, y = g.oy + (j + 0.5) * c, id;
+        if (under) {      // globe.from and idAt in one, but much faster
+          var a = (x - size.w / 2) / f.r, b = (size.h / 2 - y) / f.r, d = a * a + b * b;
+          if (d > 1) continue;
+          var z = Math.sqrt(1 - d);
+          id = under(a, z * f.cos - b * f.sin, b * f.cos + z * f.sin);
+        } else {
+          if (!proj.from(x, y, f, at)) continue;
+          id = idAt(at.lon, at.lat);
         }
+        own[n] = id; hits[id] = 1;
+        // Sea gets a faint dot on the globe, so it reads as a ball.
+        if (id || proj === globe) ink(id, n, x, y);
       }
     }
 
-    // A country smaller than a cell still gets one, shared between the cells it's
-    // passing over while it moves.
+    // A country smaller than a cell still gets one.
     if (!keep) world.countries.forEach(function (k, id) {
-      if (!k || !k.row || hits[id] >= 1) return;
-      var p = proj.to(k.lon, k.lat, f), u = (p.x - g.ox) / c, v = (p.y - g.oy) / c, short = 1 - hits[id];
-      function put(i, j, part) {
-        if (part > 0 && i >= 0 && j >= 0 && i < nx && j < ny) ink(id, j * nx + i, p.x, p.y, part * short);
-      }
-      if (!p.seen) return;
-      put(Math.floor(u), Math.floor(v), 1 - soft);
-      var a = Math.floor(u - 0.5), b = Math.floor(v - 0.5), s = u - 0.5 - a, t = v - 0.5 - b;
-      put(a, b, soft * (1 - s) * (1 - t)); put(a + 1, b, soft * s * (1 - t));
-      put(a, b + 1, soft * (1 - s) * t); put(a + 1, b + 1, soft * s * t);
+      if (!k || !k.row || hits[id]) return;
+      var p = proj.to(k.lon, k.lat, f), i = Math.floor((p.x - g.ox) / c), j = Math.floor((p.y - g.oy) / c);
+      if (p.seen && i >= 0 && j >= 0 && i < nx && j < ny) ink(id, j * nx + i, p.x, p.y);
     });
     raster.end(g, colors.text);
 
     // A line between neighbours that would otherwise blend into one.
     function border(n, m) {
-      var sum = 0;
-      for (var k = 0; k < 5; k++) {
-        var own = ids[k];
-        if (own && own[n] && own[m] && own[n] !== own[m] && level[own[n]] > 1 && level[own[n]] === level[own[m]]) sum += k ? soft / 4 : 1 - soft;
-      }
-      return sum;
+      return own[n] && own[m] && own[n] !== own[m] && level[own[n]] > 1 && level[own[n]] === level[own[m]];
     }
     var back = Math.max(1, Math.round(c * 0.2 * g.dpr)) / g.dpr;
     ctx.globalCompositeOperation = "destination-out";
@@ -215,16 +194,11 @@
       for (i = 0; i < nx; i++, n++) {
         if (!raster.squares[n] && !raster.solid[n]) continue;
         // Each line runs a little past its ends, so corners come out square.
-        if (i + 1 < nx && (a = border(n, n + 1))) {
-          ctx.globalAlpha = a; ctx.fillRect(g.ox + (i + 1) * c - back, g.oy + j * c - back, back * 2, c + back * 2);
-        }
-        if (j + 1 < ny && (a = border(n, n + nx))) {
-          ctx.globalAlpha = a; ctx.fillRect(g.ox + i * c - back, g.oy + (j + 1) * c - back, c + back * 2, back * 2);
-        }
+        if (i + 1 < nx && border(n, n + 1)) ctx.fillRect(g.ox + (i + 1) * c - back, g.oy + j * c - back, back * 2, c + back * 2);
+        if (j + 1 < ny && border(n, n + nx)) ctx.fillRect(g.ox + i * c - back, g.oy + (j + 1) * c - back, c + back * 2, back * 2);
       }
     }
     ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = 1;
   }
 
   // The way from Lisbon to a country, as points a fraction of a degree apart.
@@ -498,11 +472,6 @@
       else fill = Math.min(1, fill + dt / 350);
       moving = true;
     }
-
-    var at = [cam.lon, cam.lat, cam.zoom].join();
-    soft = at !== was ? Math.min(1, soft + dt / 100) : Math.max(0, soft - dt / 220);
-    was = at;
-    if (soft) moving = true;
 
     draw();
     dirty = false;

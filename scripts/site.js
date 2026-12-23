@@ -9,7 +9,7 @@
   var PAGES = ["/", "/work", "/reading", "/travels", "/contact"];
 
   function fold(s) {
-    return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/’/g, "'");
   }
 
   // ── Themes ──
