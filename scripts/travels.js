@@ -40,7 +40,11 @@
 
   var cam = { lon: START.lon, lat: START.lat, zoom: START.zoom };
   var aim = { lon: START.lon, lat: START.lat, zoom: START.zoom };
+  var trip = null;     // the move to a country or continent
   var spin = null;     // the turn as the page opens
+  var idle = false;    // drifting, until someone uses the globe or the table
+  var over = false;    // pointing at the globe holds it still
+  var calm = false;    // nothing but the drift is moving
   var glide = 0;       // degrees per ms left over after a drag
   var view = "globe";
   var mix = 0;         // 0 globe, 1 map; in between, cells swap at random
@@ -416,6 +420,8 @@
   // ── Motion ──
   // Runs only while something is moving, then stops completely.
 
+  var DRIFT = 0.004;   // degrees a millisecond: once round in a minute and a half
+
   function wake() {
     if (dirty || !world) return;
     dirty = true;
@@ -425,8 +431,11 @@
   function turn(from, to) { return ((to - from + 540) % 360 + 360) % 360 - 180; }
 
   function frame(now) {
-    var dt = last ? Math.min(50, now - last) : 16, moving = false;
-    var jump = still.matches;
+    // The drift is slow enough for 20 or so frames a second.
+    if (calm && last && now - last < 40) { dirty = false; wake(); return; }
+    var dt = last ? Math.min(60, now - last) : 16, moving = false;
+    var jump = still.matches, drift = idle && !over && !jump && view === "globe";
+    if (drift) { aim.lon += DRIFT * dt; cam.lon += DRIFT * dt; }
 
     if (spin && !jump) {
       if (!spin.t0) spin.t0 = now;
@@ -441,14 +450,18 @@
         glide *= Math.exp(-dt / 260);
         if (Math.abs(glide) < 0.003 || jump) glide = 0;
       }
-      var dLon = turn(cam.lon, aim.lon), dLat = aim.lat - cam.lat;
-      // On a long trip, pull back first and close in on arrival.
-      var far = Math.min(1, Math.hypot(dLon, dLat) / 50);
-      var dZoom = 1 + (aim.zoom - 1) * (1 - far) - cam.zoom;
-      var k = jump ? 1 : 1 - Math.exp(-dt / 150);
-      cam.lon += dLon * k; cam.lat += dLat * k;
-      cam.zoom += (jump ? aim.zoom - cam.zoom : dZoom * k);
-      if (Math.abs(dLon) + Math.abs(dLat) > 0.03 || Math.abs(aim.zoom - cam.zoom) > 0.002 || glide) moving = true;
+      // Each move ends at a set time. Easing in forever would leave the grid
+      // shimmering long after the globe looks still.
+      if (trip) {
+        trip.t = jump ? 1 : Math.min(1, trip.t + dt / trip.ms);
+        var k = 1 - Math.pow(1 - trip.t, 3), zoom = trip.zoom + (aim.zoom - trip.zoom) * k;
+        cam.lon = trip.lon + trip.dLon * k; cam.lat = trip.lat + trip.dLat * k;
+        // On a long one, pull back on the way and close in on arrival.
+        cam.zoom = zoom - (zoom - 1) * trip.back * Math.sin(Math.PI * k);
+        if (trip.t === 1) { cam.lon = aim.lon; cam.zoom = aim.zoom; trip = null; }
+        moving = true;
+      }
+      if (glide) moving = true;
     }
 
     var goal = view === "map" ? 1 : 0;
@@ -458,6 +471,7 @@
     }
     if (open && fill < 1) {
       if (jump) line = fill = 1;
+      else if (trip && trip.t < 0.6) line = 0;      // the route waits for the globe
       else if (line < 1) line = Math.min(1, line + dt / (300 + route.w * 250));
       else fill = Math.min(1, fill + dt / 350);
       moving = true;
@@ -465,8 +479,9 @@
 
     draw();
     dirty = false;
-    last = moving ? now : 0;
-    if (moving) wake();
+    calm = drift && !moving;
+    last = moving || drift ? now : 0;
+    if (moving || drift) wake();
   }
 
   // ── What's highlighted ──
@@ -482,6 +497,11 @@
   function look(to) {
     spin = null; glide = 0;
     aim = { lon: to.lon, lat: Math.max(-70, Math.min(70, to.lat)), zoom: to.zoom };
+    var dLon = turn(cam.lon, aim.lon), dLat = aim.lat - cam.lat, far = Math.hypot(dLon, dLat);
+    trip = {
+      t: 0, ms: 450 + Math.min(650, far * 8), lon: cam.lon, lat: cam.lat, zoom: cam.zoom,
+      dLon: dLon, dLat: dLat, back: Math.max(0, Math.min(1, (far - 30) / 50))
+    };
   }
 
   function pressContinent(name) {
@@ -493,22 +513,24 @@
   }
 
   function select(k) {
+    idle = false;
     pressContinent(null);
     open = k; hover = null; corner = null;
     route = k && plan(k); line = k && !route.w ? 1 : 0; fill = 0;
     setLevels(k && function (other) { return other === k; });
     // Close enough to see its shape, far enough to see where it is.
     if (k) look({ lon: k.lon, lat: k.lat, zoom: Math.max(1, Math.min(2, 0.42 / Math.sin(Math.min(80, k.reach + 2) * RAD))) });
-    else aim.zoom = 1;
+    else look({ lon: aim.lon, lat: aim.lat, zoom: 1 });
     wake();
   }
 
   function selectContinent(name) {
+    idle = false;
     var opened = document.querySelector(".xrow.is-open .xrow__toggle");
     if (opened) opened.click();
     pressContinent(name);
     setLevels(name && function (k) { return k.row.dataset.continent === name; });
-    if (name) look(CONTINENTS[name]); else aim.zoom = 1;
+    if (name) look(CONTINENTS[name]); else look({ lon: aim.lon, lat: aim.lat, zoom: 1 });
     wake();
   }
 
@@ -543,6 +565,7 @@
     if (!world) return;
     if (!drag) {
       if (e.pointerType === "touch") return;
+      over = true;
       var k = pick(e);
       canvas.style.cursor = k && k.row ? "pointer" : view === "globe" ? "grab" : "default";
       if (k !== hover) { hover = k; wake(); }
@@ -553,7 +576,7 @@
     drag.x = e.clientX; drag.y = e.clientY; drag.t = e.timeStamp;
     if (view === "map" || drag.moved < 4) return;
     var per = 1 / (globe.frame().r * RAD);
-    spin = null; glide = 0; hover = null;
+    spin = null; glide = 0; hover = null; idle = false; trip = null;
     canvas.style.cursor = "grabbing";
     cam.lon -= dx * per; cam.lat = Math.max(-80, Math.min(80, cam.lat + dy * per));
     aim.lon = cam.lon; aim.lat = cam.lat; aim.zoom = cam.zoom;
@@ -577,7 +600,8 @@
 
   canvas.addEventListener("pointercancel", function () { drag = null; });
   canvas.addEventListener("pointerleave", function () {
-    if (hover && !drag) { hover = null; wake(); }
+    over = false;
+    if (!drag) { hover = null; wake(); }
   });
 
   // Opening the row does the rest: it reports back through rowtoggle.
@@ -660,7 +684,7 @@
       resize();
       var opened = document.querySelector(".xrow.is-open");
       if (opened) select(byRow(opened));
-      else if (!still.matches) { spin = {}; wake(); }
+      else if (!still.matches) { spin = {}; idle = true; wake(); }
     })
     // Without the data there's nothing to draw. The table says it all anyway.
     .catch(function () { box.hidden = true; });

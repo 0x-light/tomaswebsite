@@ -93,6 +93,7 @@ h1, h2 { font: inherit; }
   .links button:hover,
   .sort button:hover,
   .row:hover td,
+  .row.is-near td,
   .btn:hover:not(:disabled):not([aria-disabled="true"]) {
     background: var(--text);
     color: var(--bg);
@@ -268,6 +269,7 @@ kbd {
 /* On small screens the author column goes and "by Author" joins the title.
    Opacity rather than --muted so it stays dim when the row inverts. */
 .tbl--books .by { display: none; opacity: 0.58; }
+.now { margin-left: 2ch; padding: 0 1ch; background: color-mix(in srgb, currentColor 14%, transparent); }
 .tbl--facts th:nth-child(1) { width: 13ch; }
 .tbl--continents { margin-bottom: var(--lh); }
 .tbl--continents th:nth-child(1) { width: 15.5ch; }
@@ -387,6 +389,35 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--lh) * 5); }
   .world__view { justify-content: center; }
   html:has(.world) { scroll-padding-top: calc(var(--lh) * 3); }
 }
+
+/* ── Covers ── */
+/* A dot of the engraving is always a whole number of pixels, so it stays crisp:
+   the shelf is 80 × 120 dots, a cover 160 × 240. */
+
+.cover { display: block; image-rendering: pixelated; outline: 1px solid currentColor; }
+.covers { display: none; }
+.note .cover { float: left; width: 160px; height: 240px; margin: calc(var(--lh) / 2) 2ch 0 0; }
+
+@media (min-width: 1100px) {
+  .page--reading {
+    display: grid;
+    grid-template-columns: minmax(0, var(--measure)) minmax(0, 1fr);
+    gap: 0 6ch;
+    max-width: 1800px;
+  }
+  .note .cover { display: none; }
+  .covers { display: block; position: sticky; top: calc(var(--lh) * 3); align-self: start; }
+  .covers__shelf { display: flex; flex-wrap: wrap; gap: 12px; }
+  .covers__shelf .cover { width: 80px; height: 120px; }
+  .covers__shelf > div { cursor: pointer; outline: 0 solid var(--text); outline-offset: 2px; }
+  .covers__shelf > .is-near,
+  .covers__shelf > div:hover { outline-width: 2px; }
+  .covers__front .cover { width: 320px; height: 480px; cursor: pointer; animation: engrave 0.4s steps(24); }
+}
+
+/* Printed a few lines at a time, from the top. */
+@keyframes engrave { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+@media (prefers-reduced-motion: reduce) { .covers__front .cover { animation: none; } }
 
 /* ── Medici ── */
 

@@ -38,8 +38,10 @@ PROJECTS = [
     ("Guardião", "Design", "Software that detects fraud patterns and alerts citizens to scams.", "https://stopburla.pt/"),
 ]
 
+READING_NOW = "The Unconsoled"
 BOOKS = [
     # title, year, author, note
+    ("The Unconsoled", 1995, "Kazuo Ishiguro", "A famous pianist arrives in a Central European city to give a concert, with no memory of what he has agreed to."),
     ("Medieval Europe", 2016, "Chris Wickham", "A history of Europe from 500 to 1500, told through how power was held, shared, and lost."),
     ("Swann's Way", 1913, "Marcel Proust", "The first volume of In Search of Lost Time. A childhood in Combray, and Swann's long, jealous love for Odette."),
     ("Chess Story", 1942, "Stefan Zweig", "On a liner to Buenos Aires, the world chess champion meets a passenger who learned the game alone in a Gestapo cell."),
@@ -305,10 +307,11 @@ def books_table():
     rows = []
     for i, (title, year, author, note) in enumerate(BOOKS):
         s = slug(title)
+        now = '<span class="now">Reading now</span>' if title == READING_NOW else ""
         rows.append(
             f'<tr class="row xrow" data-slug="{s}" data-i="{i}" data-year="{year}" data-title="{e(title)}" data-author="{e(author)}">'
             f"<td>{year}</td>"
-            f'<td><button class="xrow__toggle" type="button" aria-expanded="false" aria-controls="book-{s}">{e(title)}<span class="by"> by {e(author)}</span></button></td>'
+            f'<td><button class="xrow__toggle" type="button" aria-expanded="false" aria-controls="book-{s}">{e(title)}<span class="by"> by {e(author)}</span>{now}</button></td>'
             f'<td class="col-author">{e(author)}</td>'
             f"</tr>"
             f'<tr class="note" id="book-{s}" hidden><td colspan="3">{e(note)}</td></tr>'
@@ -490,7 +493,7 @@ PAGES = {
     ),
     "reading": page(
         "reading", "Reading · Tomás Thor Palmeirim", "Books Tomás Thor Palmeirim liked, each with a short note.",
-        "reading", section("Reading", "<p>Books I liked.</p>" + books_table()),
+        "reading", section("Reading", "<p>Books I liked.</p>" + books_table()), scripts=("/scripts/reading.js",), kind="reading",
     ),
     "travels": page(
         "travels", "Travels · Tomás Thor Palmeirim", "Places Tomás Thor Palmeirim has been.",

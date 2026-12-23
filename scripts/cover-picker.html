@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Cover picker</title>
+  <link rel="stylesheet" href="/styles/themes.css" />
+  <link rel="stylesheet" href="/styles/site.css" />
+  <!-- Local tool: only scripts/dev-server.mjs can save a pick. Open /__covers__. -->
+  <script>try { document.documentElement.className = sessionStorage.getItem("theme") || ""; } catch (_e) {}</script>
+  <style>
+    .page { display: grid; grid-template-columns: 38ch minmax(0, 1fr); gap: 0 4ch; max-width: none; padding-top: calc(var(--lh) * 1.5); }
+    .books { position: sticky; top: calc(var(--lh) * 1.5); align-self: start; max-height: calc(100vh - var(--lh) * 3); overflow: auto; }
+    .books .tbl { margin: var(--lh) 0; }
+    .books th:first-child { width: 6ch; }
+    .books td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .head { display: flex; flex-wrap: wrap; gap: 0 3ch; justify-content: space-between; margin-bottom: var(--lh); }
+    .grid { display: flex; flex-wrap: wrap; gap: var(--lh) 2ch; }
+    .tile { position: relative; width: 168px; padding: 4px; }
+    .tile canvas, .tile img { display: block; width: 160px; height: 240px; }
+    .tile canvas { image-rendering: pixelated; }
+    .tile img { position: absolute; left: 4px; top: 4px; object-fit: cover; visibility: hidden; }
+    .tile:hover img, .grid.is-original .tile img { visibility: visible; }
+    .grid.is-original .tile:hover img { visibility: hidden; }
+    .tile span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tile:focus-visible, .tile.is-picked { background: var(--text); color: var(--bg); }
+    .tile:hover { background: var(--tint-2); color: var(--text); }
+    .drop { outline: 2px solid var(--text); outline-offset: 1ch; }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="books">
+      <h1>COVERS <span class="js-count"></span></h1>
+      <table class="tbl"><thead><tr><th></th><th>Book</th></tr></thead><tbody class="js-books"></tbody></table>
+    </section>
+    <section>
+      <div class="head">
+        <h2><span class="js-title"></span> <span class="hint js-status"></span></h2>
+        <div class="sort" role="radiogroup" aria-label="View"><span class="sort__label">View</span>
+          <button type="button" role="radio" aria-checked="true" data-view="">Engraved</button>
+          <button type="button" role="radio" aria-checked="false" data-view="is-original">Original</button></div>
+      </div>
+      <div class="grid js-grid"></div>
+      <p class="hint" style="margin-top:var(--lh)">Click a cover to pick it. Hover to see the original. Not here? Drop an image on this page, or paste one.</p>
+    </section>
+  </main>
+<script>
+(function () {
+  "use strict";
+  var $ = function (s) { return document.querySelector(s); };
+  var BIG = [160, 240], SMALL = [80, 120];
+  var books, slugs, picks, current, loaded = {}, own = {};
+
+  // ── Engraving ──
+  // Tone comes from error diffusion. Its threshold is ruled in the direction
+  // engravers used for each colour, as on the flags in /travels: red upright,
+  // blue level, green and orange slanted, yellow dotted.
+  function rule(h, s, v, x, y) {
+    if (s < 0.25 || v < 0.15) return 0;
+    if (h < 18 || h >= 330) return x % 3 === 1 ? 1 : -0.5;
+    if (h < 42) return (x - y + 4000) % 4 === 0 ? 1 : -0.33;
+    if (h < 70) return x % 4 === (y % 4 === 0 ? 0 : 2) && y % 2 === 0 ? 1 : -0.14;
+    if (h < 165) return (x + y) % 4 === 0 ? 1 : -0.33;
+    if (h < 270) return y % 3 === 1 ? 1 : -0.5;
+    return (x + y) % 3 === 0 ? 1 : -0.5;
+  }
+
+  function engrave(img, size) {
+    var w = size[0], h = size[1], c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    var g = c.getContext("2d", { willReadFrequently: true });
+    var iw = img.naturalWidth, ih = img.naturalHeight, k = Math.min(iw / w, ih / h);
+    g.imageSmoothingQuality = "high";
+    g.fillStyle = "#fff"; g.fillRect(0, 0, w, h);
+    g.drawImage(img, (iw - w * k) / 2, (ih - h * k) / 2, w * k, h * k, 0, 0, w, h);
+    var data = g.getImageData(0, 0, w, h), px = data.data, n = w * h, lum = new Float32Array(n), i, x, y;
+    for (i = 0; i < n; i++) lum[i] = (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11) / 255;
+    var sorted = Float32Array.from(lum).sort(), lo = sorted[Math.floor(n * 0.02)], hi = Math.max(sorted[Math.floor(n * 0.98)], lo + 0.15);
+    for (i = 0; i < n; i++) lum[i] = Math.max(0, Math.min(1, (lum[i] - lo) / (hi - lo)));
+    var sharp = new Float32Array(n);
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      var sum = 0, count = 0;
+      for (var b = Math.max(0, y - 1); b <= Math.min(h - 1, y + 1); b++)
+        for (var a = Math.max(0, x - 1); a <= Math.min(w - 1, x + 1); a++) { sum += lum[b * w + a]; count++; }
+      i = y * w + x;
+      sharp[i] = Math.max(0, Math.min(1, lum[i] + (lum[i] - sum / count) * 1.1));
+    }
+    var err = Float32Array.from(sharp);
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+      i = y * w + x;
+      var r = px[i * 4], gr = px[i * 4 + 1], bl = px[i * 4 + 2], max = Math.max(r, gr, bl), d = max - Math.min(r, gr, bl), hue = 0;
+      if (d) hue = 60 * (max === r ? ((gr - bl) / d + 6) % 6 : max === gr ? (bl - r) / d + 2 : (r - gr) / d + 4);
+      var paper = err[i] > 0.5 + 0.42 * rule(hue, max ? d / max : 0, max / 255, x, y), e = err[i] - (paper ? 1 : 0);
+      e = Math.max(-0.6, Math.min(0.6, e));
+      if (x + 1 < w) err[i + 1] += e * 0.4375;
+      if (y + 1 < h) {
+        if (x) err[i + w - 1] += e * 0.1875;
+        err[i + w] += e * 0.3125;
+        if (x + 1 < w) err[i + w + 1] += e * 0.0625;
+      }
+      px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = 0;
+      px[i * 4 + 3] = paper ? 0 : 255;      // ink only; the page adds its colours
+    }
+    g.putImageData(data, 0, 0);
+    return c;
+  }
+
+  // Different editions often share a cover: compare a tiny version of each.
+  function print(img) {
+    var c = document.createElement("canvas"); c.width = 9; c.height = 12;
+    var g = c.getContext("2d"); g.drawImage(img, 0, 0, 9, 12);
+    var p = g.getImageData(0, 0, 9, 12).data, out = [];
+    for (var i = 0; i < 108; i++) out.push(p[i * 4], p[i * 4 + 1], p[i * 4 + 2]);
+    return out;
+  }
+  function alike(a, b) {
+    var sum = 0;
+    for (var i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+    return sum / a.length < 14;
+  }
+
+  function fetchImage(src) {
+    return new Promise(function (ok) {
+      var img = new Image(), t = setTimeout(function () { ok(null); }, 40000);
+      img.crossOrigin = "anonymous";
+      img.onload = function () { clearTimeout(t); ok(img); };
+      img.onerror = function () { clearTimeout(t); ok(null); };
+      img.src = src;
+    });
+  }
+
+  function load(slug) {
+    if (loaded[slug]) return loaded[slug];
+    var book = { items: [], left: books[slug].options.length };
+    loaded[slug] = book;
+    var queue = books[slug].options.slice();
+    function next() {
+      var o = queue.shift();
+      if (!o) return Promise.resolve();
+      return fetchImage("https://covers.openlibrary.org/b/id/" + o.id + "-L.jpg").then(function (img) {
+        book.left--;
+        if (img && img.naturalWidth > 100 && img.naturalWidth < img.naturalHeight) {
+          var mark = print(img);
+          if (o.id === picks[slug] || !book.items.some(function (it) { return alike(it.mark, mark); })) {
+            var item = { id: o.id, img: img, mark: mark, label: [o.by, o.year].filter(Boolean).join(" ") || "Unknown edition" };
+            book.items.push(item);
+            if (slug === current) add(item);
+          }
+        }
+        if (slug === current) status();
+        return next();
+      });
+    }
+    book.done = Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(next));
+    return book;
+  }
+
+  function add(item, first) {
+    var tile = document.createElement("button");
+    tile.type = "button"; tile.className = "tile"; tile.dataset.id = item.id;
+    tile.classList.toggle("is-picked", picks[current] === item.id);
+    tile.setAttribute("aria-label", item.label);
+    var art = engrave(item.img, BIG), c = document.createElement("canvas");
+    c.width = BIG[0]; c.height = BIG[1];
+    var g = c.getContext("2d"), cs = getComputedStyle(document.documentElement);
+    var a = cs.color, b = getComputedStyle(document.body).backgroundColor;
+    var luma = function (s) { var v = s.match(/[\d.]+/g).map(Number); return v[0] * 0.3 + v[1] * 0.59 + v[2] * 0.11; };
+    var dark = luma(a) > luma(b);
+    g.drawImage(art, 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = dark ? b : a; g.fillRect(0, 0, 160, 240);
+    g.globalCompositeOperation = "destination-over"; g.fillStyle = dark ? a : b; g.fillRect(0, 0, 160, 240);
+    var label = document.createElement("span"); label.textContent = item.label;
+    item.img.alt = "";
+    tile.append(c, item.img, label);
+    tile.addEventListener("click", function () { pick(item); });
+    $(".js-grid")[first ? "prepend" : "append"](tile);
+  }
+
+  function pick(item) {
+    var slug = current;
+    $(".js-status").textContent = "Saving";
+    fetch("/__covers__/save", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ slug: slug, id: item.id, big: engrave(item.img, BIG).toDataURL(), small: engrave(item.img, SMALL).toDataURL() })
+    }).then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (all) {
+      picks = all;
+      var after = slugs.slice(slugs.indexOf(slug) + 1).concat(slugs).filter(function (s) { return !picks[s]; })[0];
+      show(after || slug);
+    }).catch(function () { $(".js-status").textContent = "Couldn't save that one. Is the local server running?"; });
+  }
+
+  function status() {
+    var b = loaded[current];
+    $(".js-status").textContent = b.left ? b.items.length + " covers, checking " + b.left + " more" : b.items.length + (b.items.length === 1 ? " cover" : " covers");
+  }
+
+  function list() {
+    $(".js-count").textContent = slugs.filter(function (s) { return picks[s]; }).length + " of " + slugs.length;
+    $(".js-books").innerHTML = "";
+    slugs.forEach(function (s) {
+      var tr = document.createElement("tr"), a = document.createElement("td"), b = document.createElement("td"), btn = document.createElement("button");
+      tr.className = "row" + (s === current ? " is-current" : "");
+      a.textContent = picks[s] ? "[x]" : "[ ]";
+      btn.type = "button"; btn.textContent = books[s].title; b.append(btn); tr.append(a, b);
+      tr.addEventListener("click", function () { show(s); });
+      $(".js-books").append(tr);
+    });
+  }
+
+  function show(slug) {
+    current = slug;
+    history.replaceState(null, "", "#" + slug);
+    $(".js-title").textContent = books[slug].title + " by " + books[slug].author;
+    $(".js-grid").innerHTML = "";
+    list();
+    var b = load(slug);
+    b.items.forEach(function (it) { add(it); });
+    status();
+    scrollTo(0, 0);
+    // Have the next book ready by the time this one is picked.
+    b.done.then(function () { var n = slugs[slugs.indexOf(slug) + 1]; if (n && slug === current) load(n); });
+  }
+
+  function useFile(file) {
+    if (!file || file.type.indexOf("image/") !== 0) return;
+    fetchImage(URL.createObjectURL(file)).then(function (img) {
+      if (!img) return;
+      var item = { id: "own-" + Date.now(), img: img, mark: print(img), label: "Your image" };
+      loaded[current].items.unshift(item);
+      add(item, true); status();
+    });
+  }
+  addEventListener("dragover", function (e) { e.preventDefault(); $(".js-grid").classList.add("drop"); });
+  addEventListener("dragleave", function () { $(".js-grid").classList.remove("drop"); });
+  addEventListener("drop", function (e) { e.preventDefault(); $(".js-grid").classList.remove("drop"); useFile(e.dataTransfer.files[0]); });
+  addEventListener("paste", function (e) { useFile(e.clipboardData.files[0]); });
+
+  document.querySelectorAll("[data-view]").forEach(function (b, _i, all) {
+    b.addEventListener("click", function () {
+      all.forEach(function (o) { o.setAttribute("aria-checked", String(o === b)); });
+      $(".js-grid").classList.toggle("is-original", !!b.dataset.view);
+    });
+  });
+
+  Promise.all([fetch("/data/cover-options.json"), fetch("/data/covers.json")]).then(function (r) {
+    return Promise.all([r[0].json(), r[1].ok ? r[1].json() : {}]);
+  }).then(function (d) {
+    books = d[0]; picks = d[1]; slugs = Object.keys(books);
+    var asked = location.hash.slice(1);
+    show(books[asked] ? asked : slugs.filter(function (s) { return !picks[s]; })[0] || slugs[0]);
+  });
+})();
+</script>
+</body>
+</html>

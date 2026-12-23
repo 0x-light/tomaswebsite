@@ -2,6 +2,7 @@
 // Local server that behaves like the Cloudflare Pages deployment:
 // clean URLs (/work → work.html), 404.html for missing pages, and the
 // Medici helper at /__medici__ running the same function that's deployed.
+// It also has the book cover picker, at /__covers__, which only exists here.
 //
 //   node scripts/dev-server.mjs            # http://localhost:4173
 //   PORT=5000 node scripts/dev-server.mjs
@@ -61,6 +62,35 @@ async function serveMedici(req, res) {
   }
 }
 
+// The picker sends an engraved cover in two sizes; they're saved for /reading.
+async function saveCover(req, res) {
+  const answer = (status, body) => {
+    res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify(body));
+  };
+  const here = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host || "");
+  if (!here || req.method !== "POST" || req.headers.origin !== `http://${req.headers.host}`) return answer(403, {});
+  try {
+    let raw = "";
+    for await (const chunk of req) if ((raw += chunk).length > 500000) return answer(413, {});
+    const { slug, id, big, small } = JSON.parse(raw);
+    const books = JSON.parse(fs.readFileSync(path.join(ROOT, "data/cover-options.json"), "utf8"));
+    if (!Object.hasOwn(books, slug) || !/^[\w-]+$/.test(String(id))) return answer(400, {});
+    const png = (url) => Buffer.from(/^data:image\/png;base64,([\w+/=]+)$/.exec(url)[1], "base64");
+    const art = [png(big), png(small)];
+    const folder = path.join(ROOT, "public/covers"), list = path.join(ROOT, "data/covers.json");
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, `${slug}.png`), art[0]);
+    fs.writeFileSync(path.join(folder, `${slug}-small.png`), art[1]);
+    const picks = fs.existsSync(list) ? JSON.parse(fs.readFileSync(list, "utf8")) : {};
+    picks[slug] = id;
+    fs.writeFileSync(list, JSON.stringify(picks, null, 1) + "\n");
+    answer(200, picks);
+  } catch {
+    answer(400, {});
+  }
+}
+
 http.createServer((req, res) => {
   let pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
 
@@ -68,6 +98,9 @@ http.createServer((req, res) => {
     serveMedici(req, res);
     return;
   }
+
+  if (pathname === "/__covers__") return sendFile(res, 200, path.join(ROOT, "scripts/cover-picker.html"));
+  if (pathname === "/__covers__/save") return void saveCover(req, res);
 
   if (pathname.endsWith("/")) pathname += "index.html";
   const file = path.join(ROOT, path.normalize(pathname));
