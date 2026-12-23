@@ -1,6 +1,8 @@
-// The About page. Beside the text, a globe shows where it's day and night right
-// now, with Lisbon marked. Drag to turn it, double tap to bring it back. The book being read has a small cover in the text,
-// and pointing at it swaps the globe for the full one.
+// The About page. Beside the text, or above it on small screens, a globe shows
+// where it's day and night right now, with Lisbon marked. Drag to turn it, double
+// tap to bring it back. The text has two small pictures in it, the family arms and
+// the cover of the book being read. Pointing at one swaps the globe for it, large.
+// The arms (scripts/crest.py) aren't a link, so tapping them does too.
 
 (function () {
   "use strict";
@@ -8,6 +10,7 @@
   var side = document.querySelector(".js-side");
   if (!side) return;
   var canvas = side.querySelector(".daylight"), label = side.querySelector(".daylight__label"), front = side.querySelector(".about__cover");
+  var arms = side.querySelector(".about__crest"), crest = document.querySelector(".js-crest"), shield = crest.querySelector("canvas"), drawn = null, tiny = null;
   var book = document.querySelector(".js-book"), mini = book.querySelector("canvas");
   var still = matchMedia("(prefers-reduced-motion: reduce)");
   var RAD = Math.PI / 180, LISBON = { lon: -9.14, lat: 38.72 }, START = { lon: -14, lat: 24 };
@@ -212,16 +215,74 @@
     tint(g, mini.width, mini.height);
   }
 
-  function show(on) {
-    if (on && !(img && img.naturalWidth)) return;
-    front.hidden = !on; canvas.hidden = label.hidden = on;
-    if (!on) wake();
+  // ── The arms ──
+  // Black ink on white paper, cut out along their edge.
+
+  function dye(cv) {
+    var g = cv.getContext("2d"), px = g.getImageData(0, 0, cv.width, cv.height), d = px.data;
+    var a = c.text.match(/[\d.]+/g).map(Number), b = c.bg.match(/[\d.]+/g).map(Number);
+    var ink = c.dark ? b : a, paper = c.dark ? a : b;
+    for (var i = 0; i < d.length; i += 4) {
+      for (var j = 0, k = d[i] / 255; j < 3; j++) d[i + j] = ink[j] + (paper[j] - ink[j]) * k;
+    }
+    g.putImageData(px, 0, 0);
   }
 
-  book.addEventListener("pointerenter", function (e) { if (e.pointerType !== "touch") show(true); });
-  book.addEventListener("pointerleave", function () { show(false); });
-  book.addEventListener("focus", function () { if (book.matches(":focus-visible")) show(true); });
-  book.addEventListener("blur", function () { show(false); });
+  function paintCrest() {
+    if (!drawn || !drawn.naturalWidth) return;
+    arms.width = drawn.naturalWidth; arms.height = drawn.naturalHeight;
+    arms.getContext("2d").drawImage(drawn, 0, 0);
+    dye(arms);
+  }
+
+  // The one in the text has shades of grey. Its leaves, the top seven of eighteen
+  // lines, are only a shape, in the colour of the text.
+  function paintShield() {
+    if (!tiny || !tiny.naturalWidth) return;
+    var k = Math.max(1, Math.ceil(window.devicePixelRatio || 1)), g;
+    shield.width = 11 * k; shield.height = 18 * k;
+    g = shield.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    g.drawImage(tiny, 0, 0, shield.width, shield.height);
+    dye(shield);
+    g.globalCompositeOperation = "source-atop";
+    g.fillStyle = c.text; g.fillRect(0, 0, shield.width, 7 * k);
+    g.globalCompositeOperation = "source-over";
+  }
+
+  // The finer of the two whose dots are a whole number of this screen's pixels.
+  function fetchCrest() {
+    var real = parseFloat(getComputedStyle(arms).getPropertyValue("--tall")) * (window.devicePixelRatio || 1);
+    var src = real % 480 && real % 360 === 0 ? crest.dataset.medium : crest.dataset.crest;
+    if (drawn && drawn.getAttribute("src") === src) return paintCrest();
+    drawn = new Image();
+    drawn.onload = paintCrest;
+    drawn.src = src;
+  }
+
+  // ── Swapping them for the globe ──
+
+  function show(what) {
+    if (what === front && !(img && img.naturalWidth) || what === arms && !(drawn && drawn.naturalWidth)) return;
+    front.hidden = what !== front; arms.hidden = what !== arms;
+    canvas.hidden = label.hidden = !!what;
+    if (!what) wake();
+  }
+
+  [[book, front], [crest, arms]].forEach(function (pair) {
+    var small = pair[0];
+    small.addEventListener("pointerenter", function (e) { if (e.pointerType !== "touch") show(pair[1]); });
+    small.addEventListener("pointerleave", function (e) { if (e.pointerType !== "touch") show(null); });
+    small.addEventListener("focus", function () { if (small.matches(":focus-visible")) show(pair[1]); });
+    small.addEventListener("blur", function () { show(null); });
+  });
+
+  // With a finger: tap the arms to open them, and anywhere to close them.
+  var touch = false;
+  document.addEventListener("pointerdown", function (e) { touch = e.pointerType === "touch"; }, true);
+  document.querySelector("main").addEventListener("click", function (e) {
+    if (touch) show(crest.contains(e.target) && arms.hidden ? arms : null);
+  });
 
   // ── Wiring ──
 
@@ -229,10 +290,14 @@
   img = new Image();
   img.onload = paintBook;
   img.src = book.dataset.cover;
+  fetchCrest();
+  tiny = new Image();
+  tiny.onload = paintShield;
+  tiny.src = crest.dataset.small;
 
-  new MutationObserver(function () { look(); wake(); paintBook(); })
+  new MutationObserver(function () { look(); wake(); paintBook(); paintCrest(); paintShield(); })
     .observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-  window.addEventListener("resize", function () { resize(); paintBook(); });
+  window.addEventListener("resize", function () { resize(); paintBook(); fetchCrest(); paintShield(); });
   new ResizeObserver(place).observe(label);        // the temperature arrives late
   setInterval(wake, 60000);
 

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Book picker</title>
+  <link rel="stylesheet" href="/styles/themes.css" />
+  <link rel="stylesheet" href="/styles/site.css" />
+  <!-- Local tool: only scripts/dev-server.mjs can save. Open /pick. -->
+  <script>try { document.documentElement.className = sessionStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : ""); } catch (_e) {}</script>
+  <style>
+    .page { display: block; max-width: none; padding-top: 0; }
+    .head { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: calc(var(--lh) / 2) 3ch;
+      margin: 0 calc(var(--edge) * -1) var(--lh); padding: var(--lh) var(--edge) calc(var(--lh) / 2); background: var(--bg); border-bottom: 1px solid var(--rule); }
+    .head input { width: 26ch; max-width: 100%; padding: var(--pad-y) var(--pad-x); border: 0; border-radius: 0; background: var(--tint); }
+    .head input::placeholder { color: var(--muted); opacity: 1; }
+    .head output { color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17ch, 1fr)); gap: calc(var(--lh) * 1.5) 2ch; }
+    .book { display: flex; flex-direction: column; min-width: 0; white-space: normal; }
+    .book__face { display: block; width: 100%; color: var(--muted); touch-action: manipulation; }
+    .book__art { display: flex; align-items: flex-end; height: 160px; margin-bottom: calc(var(--lh) / 2); }
+    .book__art span { display: block; height: 160px; max-width: 100%; outline: 1px solid var(--rule); background: var(--paper); opacity: 0.3; }
+    .book__art i { display: block; height: 100%; background: var(--ink); -webkit-mask: var(--art) 0 0 / 100% 100%; mask: var(--art) 0 0 / 100% 100%; }
+    .book.is-read .book__face, .book.is-now .book__face { color: var(--text); }
+    .book.is-read .book__art span, .book.is-now .book__art span { opacity: 1; }
+    .book__title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .book__author { display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .book__tools { display: flex; gap: 1ch; margin-top: auto; padding-top: calc(var(--lh) / 2); }
+    .book__tools button, .book__now { display: inline-flex; gap: 1ch; padding: var(--pad-y) var(--pad-x); background: var(--tint); color: var(--muted); text-transform: uppercase; touch-action: manipulation; }
+    .book__tools button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+    .book__tools button:focus-visible, .book__face:focus-visible .book__title { background: var(--text); color: var(--bg); }
+    @media (hover: hover) {
+      .book__tools button:hover { background: var(--tint-2); color: var(--text); }
+      .book__tools button[aria-pressed="true"]:hover { background: var(--text); color: var(--bg); }
+      .book__face:hover .book__title { text-decoration: underline; text-underline-offset: 3px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <h1 class="sr-only">Books I’ve read</h1>
+    <div class="head">
+      <input class="js-find" type="search" aria-label="Find a book" placeholder="Title or author" autocomplete="off" spellcheck="false" />
+      <div class="sort" role="radiogroup" aria-label="Show"><span class="sort__label">Show</span>
+        <button type="button" role="radio" aria-checked="true" data-show="">All</button>
+        <button type="button" role="radio" aria-checked="false" data-show="unread">Not read</button>
+        <button type="button" role="radio" aria-checked="false" data-show="read">Read</button>
+        <button type="button" role="radio" aria-checked="false" data-show="favourite">Favourites</button></div>
+      <div class="sort" role="radiogroup" aria-label="Sort"><span class="sort__label">Sort</span>
+        <button type="button" role="radio" aria-checked="true" data-sort="author">Author</button>
+        <button type="button" role="radio" aria-checked="false" data-sort="title">Title</button></div>
+      <output class="js-status" aria-live="polite"></output>
+    </div>
+    <div class="grid js-grid"></div>
+    <p class="empty js-empty" hidden>No books match.</p>
+  </main>
+<script>
+(async function () {
+  "use strict";
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var fold = function (s) { return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’']/g, "").toLowerCase(); };
+  var last = function (s) { return fold(s.trim().split(" ").pop()); };
+  var grid = $(".js-grid"), status = $(".js-status"), show = "", sort = "author";
+
+  // Dark on light, as on the site, whatever the theme.
+  var css = getComputedStyle(document.body), lum = function (c) { return c.match(/[\d.]+/g).slice(0, 3).reduce(function (a, b) { return a + +b; }, 0); };
+  var dark = lum(css.color) > lum(css.backgroundColor);
+  document.body.style.setProperty("--ink", dark ? css.backgroundColor : css.color);
+  document.body.style.setProperty("--paper", dark ? css.color : css.backgroundColor);
+
+  var library = new DOMParser().parseFromString(await (await fetch("/library")).text(), "text/html");
+  var picks = await (await fetch("/data/library.json")).json();
+  var read = new Set(picks.read), starred = new Set(picks.favourites);
+  var icon = function (name) { return $('[data-show="' + name + '"] .mark', library).outerHTML; };
+
+  var books = [...library.querySelectorAll(".xrow")].map(function (row) {
+    var d = row.dataset, size = (d.cover || "80x120").split("x"), el = document.createElement("article");
+    var now = row.querySelector(".sr-only") && /^Reading now/.test($(".sr-only", row).textContent);
+    el.className = "book" + (now ? " is-now" : "");
+    el.innerHTML = '<button class="book__face" type="button" tabindex="-1"><span class="book__art"><span><i></i></span></span><span class="book__title"></span><span class="book__author"></span></button>' +
+      '<div class="book__tools">' + (now ? '<span class="book__now">Reading now</span>' : '<button type="button" class="js-read">' + icon("read") + "Read</button>") +
+      '<button type="button" class="js-star" title="Favourite">' + icon("favourite") + "</button></div>";
+    $(".book__title", el).textContent = d.title;
+    $(".book__author", el).textContent = d.author;
+    $(".book__art span", el).style.aspectRatio = size[0] + " / " + size[1];
+    $("i", el).style.setProperty("--art", 'url("/public/covers/' + d.slug + '-medium.png")');
+    if (!now) {
+      $(".js-read", el).setAttribute("aria-label", "I’ve read " + d.title);
+      $(".js-read", el).onclick = $(".book__face", el).onclick = function () {
+        if (read.delete(d.slug)) starred.delete(d.slug); else read.add(d.slug);
+        changed();
+      };
+    }
+    $(".js-star", el).setAttribute("aria-label", d.title + " is a favourite");
+    $(".js-star", el).onclick = function () {
+      if (!starred.delete(d.slug)) { starred.add(d.slug); if (!now) read.add(d.slug); }
+      changed();
+    };
+    return { el: el, slug: d.slug, title: d.title, author: d.author, now: now, text: fold(d.title + " " + d.author) };
+  });
+
+  function paint() {
+    books.forEach(function (b) {
+      var r = read.has(b.slug), s = starred.has(b.slug);
+      b.el.classList.toggle("is-read", r);
+      if (!b.now) $(".js-read", b.el).setAttribute("aria-pressed", r);
+      $(".js-star", b.el).setAttribute("aria-pressed", s);
+    });
+  }
+
+  // Books stay where they are when you tick them; they move the next time you search, show or sort.
+  function list() {
+    var q = fold($(".js-find").value.trim()), n = 0;
+    books.sort(function (a, b) {
+      return sort === "title" ? fold(a.title).localeCompare(fold(b.title)) : last(a.author).localeCompare(last(b.author)) || a.author.localeCompare(b.author) || fold(a.title).localeCompare(fold(b.title));
+    });
+    books.forEach(function (b) {
+      var r = read.has(b.slug);
+      b.el.hidden = !b.text.includes(q) || (show === "read" && !r) || (show === "unread" && (r || b.now)) || (show === "favourite" && !starred.has(b.slug));
+      if (!b.el.hidden) n++;
+      grid.append(b.el);
+    });
+    $(".js-empty").hidden = n > 0;
+  }
+
+  function count(note) { status.textContent = read.size + " read, " + starred.size + " favourites" + (note ? ". " + note : ""); }
+
+  // One save at a time, always of the latest.
+  var saving = false, again = false;
+  async function save() {
+    if (saving) { again = true; return; }
+    saving = true;
+    try {
+      var res = await fetch("/pick/save", { method: "POST", body: JSON.stringify({ read: [...read], favourites: [...starred] }) });
+      count(res.ok ? "Saved" : "Not saved");
+    } catch (_e) { count("Not saved: the local server isn’t running"); }
+    saving = false;
+    if (again) { again = false; save(); }
+  }
+  function changed() { paint(); count("Saving"); save(); }
+
+  document.querySelectorAll(".sort button").forEach(function (b) {
+    b.onclick = function () {
+      b.parentNode.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-checked", o === b); });
+      if ("show" in b.dataset) show = b.dataset.show; else sort = b.dataset.sort;
+      list();
+      scrollTo(0, 0);
+    };
+  });
+  $(".js-find").oninput = list;
+  paint(); list(); count();
+})();
+</script>
+</body>
+</html>

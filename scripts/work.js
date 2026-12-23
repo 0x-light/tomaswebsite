@@ -1,5 +1,5 @@
-// The picture beside the Work table: a block for each day, a column for each
-// week from Monday down, darker the more tokens AI models wrote for me that day.
+// The picture on the Work page: a block for each day, a column for each week from
+// Monday down, darker the more tokens AI models wrote for me that day.
 // Point at a day, or tap it, to read it.
 
 (function () {
@@ -7,12 +7,13 @@
 
   var box = document.querySelector(".js-tokens");
   if (!box) return;
-  var canvas = box.querySelector("canvas"), say = box.querySelector("figcaption"), ctx = canvas.getContext("2d");
+  var canvas = box.querySelector("canvas"), art = canvas.parentNode, wide = matchMedia("(min-width: 1100px)"), say = box.querySelector("figcaption"), ctx = canvas.getContext("2d");
   var still = matchMedia("(prefers-reduced-motion: reduce)");
   var DAYS = canvas.dataset.days.split(",").map(Number), START = Date.parse(canvas.dataset.start), title = say.innerHTML;
   var MOST = Math.max.apply(null, DAYS);
 
-  // A day is 2 by 10 cells, with about one cell between it and the next.
+  // A day is 2 by 10 cells, with about one cell between it and the next. On small
+  // screens it's as tall as fills the height the picture gets on every page.
   var WIDE = 2, TALL = 10, WEEKS = Math.ceil(DAYS.length / 7), W = WEEKS * (WIDE + 1) - 1, H = 7 * (TALL + 1) - 1;
   var cell = 0, across = 0, down = 0;      // a cell, and from one day to the next, in device pixels
   var from = 0, due = false, near = -1;
@@ -27,8 +28,10 @@
   function resize() {
     var dpr = Math.min(3, window.devicePixelRatio || 1);
     var room = window.innerHeight - 11.5 * parseFloat(getComputedStyle(box).lineHeight);
-    cell = Math.max(2, Math.floor(Math.min(10, box.clientWidth / W, Math.max(240, room) / H) * dpr));
-    across = Math.min(cell * (WIDE + 1.6), WEEKS > 1 ? (Math.floor(box.clientWidth * dpr) - cell * WIDE) / (WEEKS - 1) : 0);
+    var full = art.clientWidth, high = wide.matches ? 0 : art.clientHeight;
+    cell = Math.max(2, Math.floor(Math.min(10, full / W, high ? Infinity : Math.max(240, room) / H) * dpr));
+    across = Math.min(cell * (WIDE + 1.6), WEEKS > 1 ? (Math.floor(full * dpr) - cell * WIDE) / (WEEKS - 1) : 0);
+    TALL = high ? Math.max(3, Math.floor((high * dpr - 6 * (across - cell * WIDE)) / 7 / cell)) : 10;
     down = Math.round(across - cell * WIDE + cell * TALL);
     canvas.width = Math.round(across * (WEEKS - 1)) + cell * WIDE; canvas.height = down * 6 + cell * TALL;
     canvas.style.width = canvas.width / dpr + "px"; canvas.style.height = canvas.height / dpr + "px";

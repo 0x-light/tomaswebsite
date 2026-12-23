@@ -64,12 +64,15 @@
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
+  // The palm from the family crest, in the theme's colours. Also in public/favicon.svg.
+  var PALM = "M3 1h3v1h-3zM10 1h3v1h-3zM2 2h5v1h-5zM9 2h5v1h-5zM1 3h2v1h-2zM5 3h2v1h-2zM8 3h3v1h-3zM13 3h2v1h-2zM1 4h1v1h-1zM6 4h5v1h-5zM14 4h1v1h-1zM4 5h8v1h-8zM2 6h3v1h-3zM7 6h2v1h-2zM11 6h3v1h-3zM1 7h2v1h-2zM6 7h3v1h-3zM13 7h2v1h-2zM1 8h1v1h-1zM5 8h2v1h-2zM8 8h2v1h-2zM14 8h1v1h-1zM5 9h1v1h-1zM8 9h2v1h-2zM8 10h2v1h-2zM7 11h2v1h-2zM7 12h2v1h-2zM6 13h4v1h-4zM3 14h10v1h-10z";
+
   function favicon() {
     var cs = getComputedStyle(root);
     var bg = cs.getPropertyValue("--bg").trim(), fg = cs.getPropertyValue("--text").trim();
-    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">' +
-      '<circle cx="16" cy="16" r="15" fill="' + bg + '"/>' +
-      '<circle cx="16" cy="16" r="6" fill="' + fg + '"/></svg>';
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">' +
+      '<path fill="' + bg + '" d="M0 0h16v16H0z"/>' +
+      '<path fill="' + fg + '" d="' + PALM + '"/></svg>';
     var link = $('link[rel="icon"]');
     if (link) link.href = "data:image/svg+xml," + encodeURIComponent(svg);
   }

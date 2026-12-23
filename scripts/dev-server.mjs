@@ -2,7 +2,8 @@
 // Local server that behaves like the Cloudflare Pages deployment:
 // clean URLs (/work → work.html), _redirects, 404.html for missing pages, and
 // the Medici helper at /__medici__ running the same function that's deployed.
-// It also has the book cover picker, at /__covers__, which only exists here.
+// It also has two tools for the library that only exist here: /pick to say
+// which books I've read and like best, and /__covers__ to pick their covers.
 //
 //   node scripts/dev-server.mjs            # http://localhost:4173
 //   PORT=5000 node scripts/dev-server.mjs
@@ -10,6 +11,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import { execFile } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -64,6 +66,30 @@ async function serveMedici(req, res) {
   }
 }
 
+// Only a page from this server may save.
+const fromHere = (req) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host || "") &&
+  req.method === "POST" && req.headers.origin === `http://${req.headers.host}`;
+
+// The books I've read and my favourites, by slug. /library is then built again.
+async function saveBooks(req, res) {
+  const answer = (status) => { res.writeHead(status, { "content-type": "application/json; charset=utf-8" }); res.end("{}"); };
+  if (!fromHere(req)) return answer(403);
+  try {
+    let raw = "";
+    for await (const chunk of req) if ((raw += chunk).length > 1000000) return answer(413);
+    const { read, favourites } = JSON.parse(raw);
+    const slugs = (list) => Array.isArray(list) && list.every((s) => /^[\w-]+$/.test(s));
+    if (!slugs(read) || !slugs(favourites)) return answer(400);
+    fs.writeFileSync(path.join(ROOT, "data/library.json"), JSON.stringify({ read, favourites }, null, 1) + "\n");
+    execFile("python3", [path.join(ROOT, "scripts/build_site.py")], (error, _out, says) => {
+      if (error) console.error(says);
+      answer(error ? 500 : 200);
+    });
+  } catch {
+    answer(400);
+  }
+}
+
 // The picker sends an engraved cover in three sizes; they're saved for /library.
 // Your own images are kept in downloads/covers, which git ignores, so they can
 // be engraved again.
@@ -72,8 +98,7 @@ async function saveCover(req, res) {
     res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
     res.end(JSON.stringify(body));
   };
-  const here = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host || "");
-  if (!here || req.method !== "POST" || req.headers.origin !== `http://${req.headers.host}`) return answer(403, {});
+  if (!fromHere(req)) return answer(403, {});
   try {
     let raw = "";
     for await (const chunk of req) if ((raw += chunk).length > 20000000) return answer(413, {});
@@ -109,6 +134,8 @@ http.createServer((req, res) => {
     return;
   }
 
+  if (pathname === "/pick") return sendFile(res, 200, path.join(ROOT, "scripts/book-picker.html"));
+  if (pathname === "/pick/save") return void saveBooks(req, res);
   if (pathname === "/__covers__") return sendFile(res, 200, path.join(ROOT, "scripts/cover-picker.html"));
   if (pathname === "/__covers__/save") return void saveCover(req, res);
 

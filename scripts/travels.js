@@ -33,6 +33,7 @@
 
   var world = null;    // { w, h, grid, countries }
   var flags = null;    // { w, h, flags: { PT: shape } }
+  var small = null;    // the small ones for the table
   var corner = null;   // where the flag goes
   var level = null;    // per country: 0 sea, 1 other land, 2 been, 3 selected, 4 been but dimmed
   var size = { w: 0, h: 0 };
@@ -373,7 +374,7 @@
   function drawLabel(proj, k, text, solid) {
     var p = proj.to(k.lon, k.lat, proj.frame());
     if (!p.seen || p.x < 0 || p.y < 0 || p.x > size.w || p.y > size.h) return;
-    var lh = colors.lh, w = ctx.measureText(text).width + colors.ch * 2;
+    var lh = colors.lh + 2, w = ctx.measureText(text).width + 8;
     var dpr = canvas.width / size.w;
     function snap(v) { return Math.round(v * dpr) / dpr; }
     var x = snap(Math.max(0, Math.min(size.w - w, p.x + 14)));
@@ -395,7 +396,7 @@
       ctx.strokeStyle = colors.text; ctx.lineWidth = 1;
       ctx.strokeRect(x + 0.5, y + 0.5, w - 1, lh - 1);
     }
-    ctx.fillText(text, x + colors.ch, y + lh / 2 + 0.5);
+    ctx.fillText(text, x + 4, y + lh / 2 + 0.5);
   }
 
   function draw() {
@@ -652,8 +653,32 @@
     ctx.font = cs.fontSize + " " + cs.fontFamily;
     ctx.textBaseline = "middle";
     colors.ch = ctx.measureText("0").width;
+    paintFlags();
     wake();
   }
+
+  // The small flags in the table (scripts/build_flags.py), dark on light like the
+  // big one. The picture has a row for each, in three sizes side by side.
+  function paintFlags() {
+    if (!small) return;
+    var k = Math.min(3, Math.max(1, Math.round(window.devicePixelRatio || 1))), w = 16 * k, h = 12 * k;
+    var ink = (colors.dark ? colors.bg : colors.text).match(/[\d.]+/g).map(Number);
+    var paper = (colors.dark ? colors.text : colors.bg).match(/[\d.]+/g).map(Number);
+    document.querySelectorAll(".flag").forEach(function (cv) {
+      cv.width = w; cv.height = h;
+      var g = cv.getContext("2d");
+      g.drawImage(small, 8 * k * (k - 1), cv.dataset.i * 36, w, h, 0, 0, w, h);
+      var px = g.getImageData(0, 0, w, h), d = px.data;
+      for (var i = 0; i < d.length; i += 4) {
+        for (var n = 0, v = d[i] / 255; n < 3; n++) d[i + n] = ink[n] + (paper[n] - ink[n]) * v;
+      }
+      g.putImageData(px, 0, 0);
+    });
+  }
+
+  var sheet = new Image();
+  sheet.onload = function () { small = sheet; restyle(); };
+  sheet.src = box.dataset.flags;
 
   function setView(name) {
     view = name; hover = null; glide = null; corner = null;

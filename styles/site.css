@@ -20,18 +20,30 @@
   --lh: 18px;
   --measure: 72ch;
 
+  /* Inside every box. Lines have 4px of their own above and below the letters,
+     so this comes to the same 5px on all four sides. */
+  --pad-y: 1px;
+  --pad-x: 4px;
+
   /* The space around every page, and how far down the bar on top reaches. */
   --edge: 1ch;
   --above: calc(var(--lh) / 2);
-  --bar: calc(var(--above) + var(--lh) * 1.5);
+  --bar: calc(var(--above) + var(--lh) * 1.5 + var(--pad-y) * 2);
 
   /* On wide screens the globes on / and /travels are the same size, in the same
      place, and as tall as fits without scrolling. */
-  --globe: max(320px, calc(100vh - var(--lh) * 11.5));
+  --globe: max(320px, calc(100vh - var(--lh) * 9.5 - var(--pad-y) * 4));
+
+  /* On small ones every picture is as tall as two rows of covers, which come in
+     one size. A phone on its side has room for less, and for one row. */
+  --art: 40vh;
 }
 
+html:has(.covers) { --art: 122px; }
+@media (min-height: 500px) { :root, html:has(.covers) { --art: 250px; } }
+
 @media (min-width: 800px) {
-  :root { --edge: 4ch; --above: calc(var(--lh) * 2); }
+  :root { --edge: 2ch; --above: var(--lh); --bar: 0px; }      /* the bar scrolls away */
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -128,10 +140,11 @@ h1, h2 { font: inherit; }
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 0 3ch;
-  max-width: calc(var(--measure) + var(--edge) * 2);
   padding: var(--above) var(--edge) calc(var(--lh) / 2);
-  background: var(--bg);
+  background: var(--bg);      /* across the whole page, so everything scrolls under it at the same line */
 }
+
+@media (min-width: 800px) { .bar { position: static; } }
 
 .nav { display: flex; flex-wrap: wrap; gap: calc(var(--lh) / 3) 1ch; }
 
@@ -146,16 +159,39 @@ h1, h2 { font: inherit; }
 
 @media (min-width: 800px) { .page { padding-bottom: calc(var(--lh) * 1.5); } }
 
-/* Pages with a picture: the text on the left is as wide as on any other page,
+/* Pages with a picture. On small screens it comes first, with the same space
+   around it on each page and a faint rule across. Where it answers the table it
+   stays in view while you read. */
+.page--about, .page--work, .page--library, .page--travels { display: flex; flex-direction: column; max-width: none; }
+.page--about > *, .page--work > *, .page--library > *, .page--travels > * { max-width: var(--measure); }
+.page > :is(.about__side, .tokens, .covers, .world) {
+  order: -1;
+  max-width: none;
+  margin: calc(var(--lh) * -1) calc(var(--edge) * -1) var(--lh);
+  padding: 0 var(--edge) calc(var(--lh) / 2);
+  background: var(--bg);
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 12%, var(--bg));      /* fainter than a table's: it runs edge to edge */
+}
+.covers, .world { position: sticky; top: var(--bar); z-index: 1; }
+.daylight, .tokens__art, .covers__art, .world__canvas { height: var(--art); margin-bottom: calc(var(--lh) / 2); }
+
+/* Sticky things cover the top of the page, so rows scroll to below them. */
+html:has(.covers, .world) { scroll-padding-top: calc(var(--art) + var(--bar) + var(--lh) * 3); }
+
+/* With room for two columns, the text on the left is as wide as on any other page,
    and the picture gets the rest, with as much space on its right as on its left. */
 @media (min-width: 1100px) {
   .page--about, .page--work, .page--library, .page--travels {
     display: grid;
     grid-template-columns: minmax(0, var(--measure)) minmax(0, 1fr);
-    gap: 0 var(--edge);
-    max-width: none;
+    gap: 0 4ch;
   }
-  .tokens, .covers__front, .about__side { position: sticky; top: calc(var(--bar) + var(--lh)); align-self: start; }
+  .page > :is(.about__side, .tokens, .covers, .world) { order: 0; margin: 0; padding: 0; border: 0; }
+  .about__side, .tokens, .covers__front, .world { position: sticky; top: calc(var(--bar) + var(--lh)); align-self: start; }
+  .covers { position: static; }
+  .daylight, .world__canvas { height: var(--globe); }
+  .tokens__art, .covers__art { height: auto; margin: 0; }
+  html:has(.covers, .world) { scroll-padding-top: calc(var(--bar) + var(--lh)); }
 }
 
 .page p + p,
@@ -170,12 +206,13 @@ h1, h2 { font: inherit; }
 .intro h1 {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: 0 2ch;
   text-transform: uppercase;
 }
 
 .badge {
-  padding: 0 1ch;
+  padding: var(--pad-y) var(--pad-x);
   background: var(--tint);
   text-transform: none;
 }
@@ -222,7 +259,7 @@ h1, h2 { font: inherit; }
 kbd {
   font: inherit;
   display: inline-block;
-  padding: 0 1ch;
+  padding: var(--pad-y) var(--pad-x);
   background: var(--tint-2);
   color: var(--text);
 }
@@ -232,8 +269,12 @@ kbd {
   text-transform: uppercase;
 }
 
+/* Easier to tap than it looks. */
+.nav .chip { position: relative; }
+.nav .chip::before { content: ""; position: absolute; inset: -12px -0.25ch; }
+
 .chip__label {
-  padding: 0 1ch;
+  padding: var(--pad-y) var(--pad-x);
   background: var(--tint);
   color: var(--text);
 }
@@ -277,7 +318,7 @@ kbd {
 
 .tbl th,
 .tbl td {
-  padding: 0 1ch;
+  padding: 0 var(--pad-x);
   vertical-align: top;
   text-align: left;
   border-left: 1px solid var(--rule);
@@ -287,6 +328,7 @@ kbd {
   font-weight: inherit;
   text-transform: uppercase;
   color: var(--muted);
+  padding-block: var(--pad-y);
   border-bottom: 1px solid var(--rule);
 }
 
@@ -297,28 +339,33 @@ kbd {
 .tbl--books .row td:first-child { white-space: nowrap; }
 .tbl--books th:nth-child(3) { width: 26ch; }  /* Antoine de Saint-Exupéry */
 .tbl--books th:nth-child(4) { width: 6ch; }
-.col-read { text-align: center; }
 /* On small screens the author column goes and "by Author" joins the title.
    Opacity rather than --muted so it stays dim when the row inverts. */
 .tbl--books .by { display: none; opacity: 0.58; }
-.now { margin-left: 2ch; white-space: nowrap; padding: 0 1ch; background: color-mix(in srgb, currentColor 14%, transparent); }
+.marks { display: flex; gap: 1ch; }
+.mark { display: inline-block; width: 11px; height: 11px; margin-top: 3px; vertical-align: top; fill: currentColor; shape-rendering: crispEdges; }
 .tbl--facts th:nth-child(1) { width: 13ch; }
 .tbl--continents { margin-bottom: var(--lh); }
-.tbl--continents th:nth-child(1) { width: 15.5ch; }
-.tbl--continents th:nth-child(2) { width: 11ch; }
+.tbl--continents th:nth-child(1) { width: 17.5ch; }
+.tbl--continents th:nth-child(2) { width: 9.5ch; }
 .tbl--continents .count { text-align: right; }
 .tbl--places th:nth-child(2) { width: 16ch; }
 
 .row { cursor: pointer; }
 .xrow__toggle { width: 100%; }
+.xrow__toggle:has(.flag, .land) { display: flex; gap: 1ch; }
+.flag, .land { flex: none; width: 18px; height: 14px; margin-top: 2px; }
+.flag { border: 1px solid color-mix(in srgb, currentColor 45%, transparent); image-rendering: pixelated; }
+.land { fill: currentColor; shape-rendering: crispEdges; }
 
 /* An open row merges into one full-width block: title row plus note, with
    rules closing it off above and below. */
 .xrow.is-open td { border-top: 1px solid var(--rule); }
+.tbl .xrow.is-open:has(+ .note:not([hidden])) td { padding-block: var(--pad-y); }
 .note a { text-decoration: underline; text-underline-offset: 3px; }
 .note a::after { content: " ↗"; }
-.note td {
-  padding-bottom: calc(var(--lh) / 2);
+.tbl .note td {
+  padding-block: var(--pad-y);
   border-top: 1px solid var(--rule);      /* closes the columns: ├──┴──┤ */
   border-bottom: 1px solid var(--rule);
 }
@@ -335,7 +382,7 @@ kbd {
 .filter__input {
   flex: 1;
   min-width: 0;
-  padding: 0 1ch;
+  padding: var(--pad-y) var(--pad-x);
   border: 0;
   border-radius: 0;
   background: var(--tint);
@@ -358,33 +405,16 @@ kbd {
 .sort button[aria-checked="true"]::before { content: "(*) "; }
 
 /* ── Travels ── */
-/* The globe comes first and stays in view while you read the table. With room
-   for two columns it moves to the right of the text. */
-
-.world {
-  position: sticky;
-  top: var(--bar);
-  z-index: 1;
-  margin: calc(var(--lh) * -1) calc(var(--edge) * -1) var(--lh);
-  padding: 0 var(--edge) calc(var(--lh) / 2);
-  background: var(--bg);
-  border-bottom: 1px solid var(--rule);
-}
 
 .world__canvas {
   display: block;
   width: 100%;
-  height: min(86vw, 40vh);
-  margin-bottom: calc(var(--lh) / 2);
   cursor: grab;
   touch-action: none;       /* a finger turns the globe, not the page */
   user-select: none;
   -webkit-user-select: none;
 }
 .world.is-map .world__canvas { cursor: default; touch-action: auto; }   /* nothing to turn */
-
-/* Sticky things cover the top of the page, so rows scroll to below them. */
-html:has(.world) { scroll-padding-top: calc(40vh + var(--bar) + var(--lh) * 3); }
 
 /* One mark per country, solid for the ones I've been to. */
 .tally {
@@ -393,7 +423,7 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--bar) + var(--lh) * 3); 
   width: calc(100% * var(--total) / var(--most));
   height: calc(var(--lh) - 8px);
   margin: 4px 0;
-  background: linear-gradient(currentColor, currentColor) 0 0 / calc(100% * var(--been) / var(--total)) 100% no-repeat,
+  background: linear-gradient(currentColor, currentColor) 0 0 / calc(100% * (var(--been) - 0.15) / var(--total)) 100% no-repeat,      /* ends between two marks */
     color-mix(in srgb, currentColor 22%, transparent);
   -webkit-mask: linear-gradient(90deg, #000 70%, transparent 70%) 0 0 / var(--mark) 100%;
   mask: linear-gradient(90deg, #000 70%, transparent 70%) 0 0 / var(--mark) 100%;
@@ -401,53 +431,65 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--bar) + var(--lh) * 3); 
 
 @media (min-width: 1100px) {
   .travels { grid-area: 1 / 1; }
-  .world {
-    grid-area: 1 / 2;
-    /* Sticks exactly where it starts, and is short enough to clear the footer,
-       so it never moves while the table scrolls. */
-    top: calc(var(--bar) + var(--lh));
-    margin: 0;
-    padding: 0 2ch;
-    border: 0;
-  }
-  .world__canvas { height: var(--globe); }
+  /* Sticks exactly where it starts, and is short enough to clear the footer,
+     so it never moves while the table scrolls. */
+  .world { grid-area: 1 / 2; padding: 0 2ch; }
   .world__view { justify-content: center; }
-  html:has(.world) { scroll-padding-top: calc(var(--bar) + var(--lh)); }
 }
 
 /* ── Covers ── */
 /* A dot of the engraving is always a whole number of pixels, so it stays crisp:
    library.js picks the engraving that fits the screen, and sizes it. */
 
-.cover { display: block; image-rendering: pixelated; outline: 1px solid currentColor; }
-.covers { display: none; }
-.note .cover { float: left; margin: calc(var(--lh) / 2) 2ch 0 0; }
-.note--cover .cover { float: none; }
+.cover { display: block; image-rendering: pixelated; outline: 1px solid currentColor; outline-offset: -1px; }
+.note--empty { display: none; }
+
+/* The shelf is rows you swipe along, out to the edges of the screen. An open
+   cover takes its place. */
+.covers__art { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); margin-left: calc(var(--edge) * -1); margin-right: calc(var(--edge) * -1); }
+.covers__art > * { grid-area: 1 / 1; }
+.covers.is-open .covers__shelf { visibility: hidden; }
+.covers__shelf {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.covers__shelf::-webkit-scrollbar { display: none; }
+.covers__row { display: flex; gap: 8px; width: max-content; padding: 0 var(--edge); }
+.covers__front { display: none; place-content: center; cursor: pointer; }
+.covers.is-open .covers__front { display: grid; }
+.covers__front .cover { animation: engrave 0.4s steps(24); }
+.covers__what { height: var(--lh); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.spot { position: relative; cursor: pointer; }
+.spot .mark {
+  position: absolute;
+  top: 0;
+  right: 0;
+  box-sizing: content-box;
+  margin: 0;
+  padding: 3px;
+  background: var(--text);
+  color: var(--bg);
+  outline: 1px solid currentColor;
+}
+.spot.is-near .cover { outline-width: 2px; }
+@media (hover: hover) { .spot:hover .cover { outline-width: 2px; } }
 
 @media (min-width: 1100px) {
-  .note .cover, .note--cover { display: none; }
   /* The shelf is about as long as the table and scrolls with it. An open cover
      lies over it and stays in view. */
-  .covers { display: grid; align-items: start; }
-  .covers > * { grid-area: 1 / 1; }
-  .covers.is-open .covers__shelf { visibility: hidden; }
-  .covers__shelf { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; max-width: 960px; }
-  .covers__shelf > div { position: relative; cursor: pointer; }
-  .covers__shelf > .is-favourite::after {
-    content: "★";
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 2ch;
-    line-height: 2ch;
-    text-align: center;
-    background: var(--text);
-    color: var(--bg);
-    outline: 1px solid currentColor;
-  }
-  .covers__shelf > .is-near .cover,
-  .covers__shelf > div:hover .cover { outline-width: 2px; }
-  .covers__front .cover { cursor: pointer; animation: engrave 0.4s steps(24); }
+  .covers { display: grid; }
+  .covers__art { grid-template: auto / minmax(0, 1fr); align-items: start; margin: 0; }
+  .covers__shelf { flex-flow: row wrap; justify-content: flex-start; align-items: flex-end; max-width: 960px; overflow: visible; }
+  .covers__front { justify-self: start; }
+  .covers__what { display: none; }
 }
 
 /* Printed a few lines at a time, from the top. */
@@ -456,12 +498,11 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--bar) + var(--lh) * 3); 
 
 /* ── About ── */
 
-.page--about .intro h1 + p { margin-top: var(--lh); }
+/* The first line is a sentence with the name in it, and runs on into the text. */
+.page--about h1, .page--about h1 + p { display: inline; text-transform: none; }
 .daylight {
   display: block;
   width: 100%;
-  height: min(92vw, 46vh);
-  margin-top: calc(var(--lh) * 2);
   cursor: grab;
   touch-action: none;       /* a finger turns the globe, not the page */
   user-select: none;
@@ -469,6 +510,7 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--bar) + var(--lh) * 3); 
 }
 .daylight:active { cursor: grabbing; }
 .about__side { position: relative; }
+@media (max-width: 1099.98px) { .daylight { height: calc(var(--art) + var(--lh)); } }      /* no text under it, so it fills that line too */
 .daylight__label {
   position: absolute;
   top: 0;
@@ -476,10 +518,12 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--bar) + var(--lh) * 3); 
   white-space: nowrap;
   pointer-events: none;     /* so you can still drag the globe from here */
 }
-.daylight__label > span { display: block; width: fit-content; padding: 0 1ch; background: var(--bg); box-shadow: 0 0 0 2px var(--bg); }
+.daylight__label > span { display: block; width: fit-content; padding: var(--pad-y) var(--pad-x); background: var(--bg); box-shadow: 0 0 0 2px var(--bg); }
 .daylight__label > span:first-child { position: relative; background: var(--text); color: var(--bg); }
 
 .book { white-space: nowrap; }
+.wolf { width: 13px; height: 17px; margin-right: 1ch; vertical-align: top; fill: currentColor; shape-rendering: crispEdges; }
+.skiv { width: 19px; height: 16px; margin: 1px 1ch 1px 0; vertical-align: top; }
 .book__cover {
   width: calc(var(--lh) * var(--ratio));
   height: var(--lh);
@@ -487,23 +531,39 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--bar) + var(--lh) * 3); 
   vertical-align: top;
   outline: 1px solid currentColor;
 }
-.about__cover { width: calc(480px * var(--ratio)); height: 480px; animation: engrave 0.4s steps(24); }
-@media (prefers-reduced-motion: reduce) { .about__cover { animation: none; } }
+/* The arms, small beside the name and large in place of the globe. */
+.me { white-space: nowrap; }
+.crest { position: relative; margin-right: 1ch; vertical-align: top; }
+.crest::before { content: ""; position: absolute; inset: -11px -10px; }      /* easier to tap */
+.crest canvas { display: block; width: 11px; height: 18px; margin-bottom: calc(var(--lh) - 18px); }
+.about__cover, .about__crest {
+  display: block;
+  image-rendering: pixelated;
+  --tall: 240px;
+  --spare: calc((var(--art) + var(--lh) - var(--tall)) / 2);
+  width: calc(var(--tall) * var(--ratio));
+  height: var(--tall);
+  margin: var(--spare) auto calc(var(--spare) + var(--lh) / 2);
+  animation: engrave 0.4s steps(24);
+}
+@media (max-height: 499.98px) { .about__cover, .about__crest { --tall: 120px; } }
+@media (prefers-reduced-motion: reduce) { .about__cover, .about__crest { animation: none; } }
 
 @media (min-width: 1100px) {
   .about__side { position: sticky; }
-  .daylight { width: calc(100% - 4ch); height: var(--globe); margin: 0 2ch; }
+  .daylight { margin: 0; }
+  .about__cover, .about__crest { --tall: 480px; margin: max(0px, (var(--globe) - var(--tall)) / 2) auto 0; }
 }
 
 /* ── Work ── */
 
-.tokens { margin-top: calc(var(--lh) * 2); }
 .tokens canvas { display: block; }
-.tokens figcaption { margin-top: calc(var(--lh) / 2); }
+.tokens__art { display: grid; place-content: center; }
 .tokens__what { color: var(--muted); }
 
 @media (min-width: 1100px) {
-  .tokens { margin: 0; }
+  .tokens__art { display: block; }
+  .tokens figcaption { margin-top: calc(var(--lh) / 2); }
 }
 
 /* ── Medici ── */
@@ -518,9 +578,9 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--bar) + var(--lh) * 3); 
 
 .medici-source {
   width: 100%;
-  min-height: calc(var(--lh) * 4 + 2px);
+  min-height: calc(var(--lh) * 4 + var(--pad-y) * 2 + 2px);
   resize: vertical;
-  padding: 0 1ch;
+  padding: var(--pad-y) var(--pad-x);
   border: 1px solid var(--rule);
   border-radius: 0;
   background: transparent;
@@ -538,7 +598,7 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--bar) + var(--lh) * 3); 
 
 .medici-format { display: inline-flex; align-items: baseline; gap: 1ch; }
 .medici-format select {
-  padding: 0 1ch;
+  padding: var(--pad-y) var(--pad-x);
   border: 0;
   border-radius: 0;
   background: var(--tint);
@@ -551,7 +611,7 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--bar) + var(--lh) * 3); 
 .medici-button {
   display: inline-flex;
   gap: 1ch;
-  padding: 0 1ch;
+  padding: var(--pad-y) var(--pad-x);
   background: var(--tint-2);
   text-transform: uppercase;
   cursor: pointer;
@@ -580,10 +640,10 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--bar) + var(--lh) * 3); 
   border: 1px solid var(--rule);
 }
 
-.medici-stats > div { padding: 0 1ch; border-left: 1px solid var(--rule); }
+.medici-stats > div { padding: 0 var(--pad-x); border-left: 1px solid var(--rule); }
 .medici-stats > div:first-child { border-left: 0; }
-.medici-stats dt { border-bottom: 1px solid var(--rule); margin: 0 -1ch; padding: 0 1ch; }
-.medici-stats dd { overflow-wrap: anywhere; }
+.medici-stats dt { border-bottom: 1px solid var(--rule); margin: 0 calc(var(--pad-x) * -1); padding: var(--pad-y) var(--pad-x); }
+.medici-stats dd { padding: var(--pad-y) 0; overflow-wrap: anywhere; }
 
 .medici-stats:not([hidden]) + .medici-progress-wrap { margin-top: var(--lh); }
 
@@ -643,7 +703,7 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--bar) + var(--lh) * 3); 
 }
 
 .foot__tools { display: flex; flex-wrap: wrap; gap: calc(var(--lh) / 3) 3ch; }
-.foot__set { display: inline-flex; gap: 1ch; }
+.foot__set { display: inline-flex; align-items: center; gap: 1ch; }
 .foot__set > span:last-child { color: var(--text); }
 
 /* ── Small screens ── */
@@ -657,7 +717,12 @@ html:has(.world) { scroll-padding-top: calc(40vh + var(--bar) + var(--lh) * 3); 
   .medici-stats > div:nth-child(n + 3) { border-top: 1px solid var(--rule); }
 }
 
+/* So the menu fits on one line. */
+@media (max-width: 335px) { .nav { column-gap: 0.5ch; } }
+
 @media (max-width: 520px) {
   .col-author { display: none; }
   .tbl--books .by { display: inline; }
+  /* As wide as keeps the longest row, 40ch and four gaps, on one line. */
+  .sort { column-gap: clamp(1ch, (100vw - var(--edge) * 2 - 40ch - 2px) / 4, 2ch); }
 }

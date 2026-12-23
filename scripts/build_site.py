@@ -7,9 +7,11 @@ Edit the lists (projects, books) or a page's copy here, then run:
 
 It writes index.html, work.html, library.html, travels.html, contact.html, the Dia pages,
 medici.html, and 404.html at the repo root. Styles live in styles/site.css,
-behaviour in scripts/site.js. The writing/ pages are not generated.
+behaviour in scripts/site.js; run this after changing them too, so browsers
+fetch them again. The writing/ pages are not generated.
 """
 
+import hashlib
 import html
 import json
 import re
@@ -44,7 +46,7 @@ PROJECTS = [
 ]
 
 READING_NOW = "The Unconsoled"
-# The books I've read, and the one I'm reading. The rest are in OWNED.
+# Books with a note. The rest are in OWNED.
 BOOKS = [
     # title, year, author, note
     ("The Unconsoled", 1995, "Kazuo Ishiguro", "A famous pianist arrives in a Central European city to give a concert, with no memory of what he has agreed to."),
@@ -73,14 +75,54 @@ BOOKS = [
     ("Tales of the Unexpected", 1979, "Roald Dahl", "Short stories with twist endings. Dahl's adult fiction."),
     ("The New York Trilogy", 1987, "Paul Auster", "Three interlocking detective stories where the investigations turn inward."),
     ("Mahlangeni", 1994, "Kobie Kruger", "A game ranger's wife recounts two decades living in Kruger National Park. Lions at the door, orphaned animals raised by hand."),
+    ("The Complete Adventures of Charlie and Mr Willy Wonka", 1978, "Roald Dahl", "Charlie Bucket wins a tour of Willy Wonka's chocolate factory, then leaves it in a glass elevator bound for space."),
+    ("The Book of Illusions", 2002, "Paul Auster", "A grieving professor writes about a silent film comedian who vanished in 1929. Then a letter says the man is alive."),
+    ("On the Road", 1957, "Jack Kerouac", "Sal Paradise and Dean Moriarty cross America again and again, looking for something neither can name."),
+    ("Timbuktu", 1999, "Paul Auster", "A dog named Mr Bones looks for a new home as his owner, a homeless poet, is dying."),
+    ("The Shadow of the Wind", 2001, "Carlos Ruiz Zafón", "In postwar Barcelona, a boy finds a forgotten novel and learns that someone is burning every book its author wrote."),
+    ("The Collected Stories", 1995, "Ernest Hemingway", "Hemingway's short fiction. War, bullfights, fishing, and Nick Adams growing up in Michigan."),
+    ("Cowboy's Secret Life", 1963, "Joan Walsh Anglund", "A small boy in a cowboy hat turns an ordinary day into an adventure. When he chases the cat, it's a lion."),
+    ("The Hobbit", 1937, "J. R. R. Tolkien", "Bilbo Baggins leaves his comfortable home to help thirteen dwarves take back their treasure from a dragon."),
+    ("Our Man in Havana", 1958, "Graham Greene", "A vacuum cleaner salesman in Cuba is recruited as a British spy and invents his reports. Then they start to come true."),
+    ("Fictions", 1944, "Jorge Luis Borges", "Short stories about an infinite library, forking time, and books that don't exist."),
+    ("Train Dreams", 2002, "Denis Johnson", "The life of a railway worker in the American West, before and after a wildfire takes his wife and daughter."),
+    ("Peter Pan", 1911, "J. M. Barrie", "A boy who won't grow up takes Wendy and her brothers to Neverland, home of the lost boys and Captain Hook."),
+    ("Meditations", 180, "Marcus Aurelius", "Notes a Roman emperor wrote to himself on duty, death, and keeping calm."),
+    ("The Penguin Book of English Short Stories", 1967, "Christopher Dolley", "Sixteen English short stories, among them The Signalman by Charles Dickens."),
+    ("What Am I Doing Here", 1989, "Bruce Chatwin", "Essays, profiles, and travel stories that Chatwin chose shortly before he died."),
+    ("My Family and Other Animals", 1956, "Gerald Durrell", "The Durrells leave England for Corfu in the 1930s, where the youngest fills the house with animals."),
+    ("The Old Man Who Read Love Stories", 1989, "Luis Sepúlveda", "An old man in the Ecuadorian Amazon only wants to read his romance novels, but has to hunt a wild cat that is killing people."),
+    ("The 2 Oz. Backpacker", 1982, "Robert S. Wood", "A pocket manual for hikers. Building fires, treating water, finding the way, and getting found."),
+    ("The Melancholy Death of Oyster Boy", 1997, "Tim Burton", "Short poems about odd, unlucky children, with Burton's own drawings."),
+    ("The Adventure of the Christmas Pudding", 1960, "Agatha Christie", "Six mysteries, five for Hercule Poirot and one for Miss Marple."),
+    ("The Hollow", 1946, "Agatha Christie", "Poirot arrives for lunch at a country house and finds a doctor dying by the swimming pool, his wife standing over him with a revolver."),
+    ("The Fellowship of the Ring", 1954, "J. R. R. Tolkien", "Frodo inherits a ring that must be destroyed, and sets out with eight companions to do it."),
+    ("Le Petit Nicolas", 1960, "René Goscinny", "A French schoolboy tells of the trouble he and his friends get into. Drawings by Sempé."),
+    ("The Viking Gods", 1220, "Snorri Sturluson", "Tales of Odin, Thor, and Loki, from the Edda that Snorri wrote in Iceland around 1220."),
+    ("A Confissão da Leoa", 2012, "Mia Couto", "Lions are killing the women of a village in Mozambique. A hunter and a young woman who lives there take turns telling the story."),
+    ("Dragonology", 2003, "Dugald Steer", "A field guide to dragons, presented as the work of a Victorian expert."),
+    ("The Dragonology Handbook", 2005, "Dugald Steer", "A practical course in dragons, to go with Dragonology."),
+    ("Cãopêndio", 2015, "Tóssan", "A humorous guide to rare breeds of dog, drawn by Tóssan."),
+    ("Treasure Island", 1883, "Robert Louis Stevenson", "A boy finds a pirate's map and sails for buried gold, with Long John Silver as the ship's cook."),
+    ("Harassment Architecture", 2019, "Mike Ma", "A young man's violent, almost plotless tirade against modern life."),
+    ("The Hound of Death", 1933, "Agatha Christie", "Twelve stories, mostly of the supernatural, and among them The Witness for the Prosecution."),
+    ("Harry Potter and the Philosopher's Stone", 1997, "J. K. Rowling", "An orphan learns on his eleventh birthday that he is a wizard, and leaves for Hogwarts."),
+    ("Harry Potter and the Chamber of Secrets", 1998, "J. K. Rowling", "Students are being turned to stone, and only Harry can hear the voice in the walls."),
+    ("Harry Potter and the Prisoner of Azkaban", 1999, "J. K. Rowling", "A prisoner escapes from Azkaban, and everyone believes he is coming for Harry."),
+    ("Harry Potter and the Goblet of Fire", 2000, "J. K. Rowling", "Harry is entered against his will in a dangerous tournament between three schools of magic."),
+    ("Harry Potter and the Order of the Phoenix", 2003, "J. K. Rowling", "The Ministry denies that Voldemort is back, so Harry teaches his classmates to fight in secret."),
+    ("Harry Potter and the Half-Blood Prince", 2005, "J. K. Rowling", "Harry finds an old potions book full of a stranger's notes, and learns from Dumbledore how Voldemort came to be."),
+    ("Harry Potter and the Deathly Hallows", 2007, "J. K. Rowling", "Harry, Ron, and Hermione leave school to find and destroy what keeps Voldemort alive."),
+    ("Northern Lights", 1995, "Philip Pullman", "In a world where everyone's soul is an animal at their side, Lyra travels north to find stolen children."),
+    ("The Subtle Knife", 1997, "Philip Pullman", "Will steps through a window into another world, where he meets Lyra and a knife that can cut between worlds."),
+    ("The Amber Spyglass", 2000, "Philip Pullman", "Lyra and Will travel to the land of the dead as a war against heaven begins."),
+    ("Lolita", 1955, "Vladimir Nabokov", "Humbert Humbert defends, in beautiful and unreliable prose, his abuse of a twelve-year-old girl."),
+    ("The Mysterious Island", 1875, "Jules Verne", "Five men escape the American Civil War in a balloon and crash on an uncharted island. As they build a life there, someone unseen helps them."),
+    ("The Honorary Consul", 1973, "Graham Greene", "In northern Argentina, revolutionaries set out to kidnap the American ambassador and take an unimportant British consul by mistake."),
 ]
 
-# These stand first on the shelf, with a star. Any title in the library can be here.
-FAVOURITES = {b[0] for b in BOOKS} - {READING_NOW}
-
 # The rest of the library, in the order it stands on the shelves. The year is
-# when the book first came out: below zero is BC, None is unknown. When you've
-# read one, move it to BOOKS and give it a note.
+# when the book first came out: below zero is BC, None is unknown.
 OWNED = [
     # title, year, author
     ("Mr Five Per Cent", 2019, "Jonathan Conlin"),
@@ -88,14 +130,10 @@ OWNED = [
     ("Orbital Shadows", None, "Paul Wrighter"),
     ("The Diversity of Life", 1992, "Edward O. Wilson"),
     ("Selected Short Stories", 1962, "William Faulkner"),
-    ("The Complete Adventures of Charlie and Mr Willy Wonka", 1978, "Roald Dahl"),
-    ("The Book of Illusions", 2002, "Paul Auster"),
     ("A View from the Bridge / All My Sons", 1955, "Arthur Miller"),
-    ("On the Road", 1957, "Jack Kerouac"),
     ("The Time Machine", 1895, "H. G. Wells"),
     ("Unqualified Reservations, Volume 1", 2023, "Curtis Yarvin"),
     ("Solaris", 1961, "Stanisław Lem"),
-    ("Timbuktu", 1999, "Paul Auster"),
     ("Death of a Salesman", 1949, "Arthur Miller"),
     ("The Grapes of Wrath", 1939, "John Steinbeck"),
     ("A Sport and a Pastime", 1967, "James Salter"),
@@ -104,12 +142,10 @@ OWNED = [
     ("Death's End", 2010, "Cixin Liu"),
     ("Atomic Habits", 2018, "James Clear"),
     ("Smarter Faster Better", 2016, "Charles Duhigg"),
-    ("The Shadow of the Wind", 2001, "Carlos Ruiz Zafón"),
     ("Nuclear War", 2024, "Annie Jacobsen"),
     ("In Patagonia", 1977, "Bruce Chatwin"),
     ("A Tale of Two Cities", 1859, "Charles Dickens"),
     ("The Sagas of Icelanders", 2000, "Various"),
-    ("The Collected Stories", 1995, "Ernest Hemingway"),
     ("Moby-Dick", 1851, "Herman Melville"),
     ("Remembrance of Things Past, Volume 3", 1927, "Marcel Proust"),
     ("For Whom the Bell Tolls", 1940, "Ernest Hemingway"),
@@ -121,32 +157,22 @@ OWNED = [
     ("Antifragile", 2012, "Nassim Nicholas Taleb"),
     ("The Club of Queer Trades", 1905, "G. K. Chesterton"),
     ("The Snow Leopard", 1978, "Peter Matthiessen"),
-    ("Cowboy's Secret Life", 1963, "Joan Walsh Anglund"),
     ("Patagonia Express", 1995, "Luis Sepúlveda"),
     ("Siddhartha", 1922, "Hermann Hesse"),
     ("Field Guide to Mammals of North America", 2006, "Fiona A. Reid"),
     ("Dubliners", 1914, "James Joyce"),
-    ("The Hobbit", 1937, "J. R. R. Tolkien"),
     ("The Man Who Was Thursday", 1908, "G. K. Chesterton"),
     ("Ways of Escape", 1980, "Graham Greene"),
     ("The Comedians", 1966, "Graham Greene"),
     ("Meditations on First Philosophy", 1641, "René Descartes"),
-    ("Our Man in Havana", 1958, "Graham Greene"),
     ("Short Stories", 1946, "Nathaniel Hawthorne"),
-    ("Fictions", 1944, "Jorge Luis Borges"),
-    ("Train Dreams", 2002, "Denis Johnson"),
     ("A Quiet Place", 1975, "Seichō Matsumoto"),
     ("Ideologias Políticas", 1964, "Adriano Moreira"),
     ("Aesop's Fables", -600, "Aesop"),
-    ("Peter Pan", 1911, "J. M. Barrie"),
     ("Design as Art", 1966, "Bruno Munari"),
-    ("Meditations", 180, "Marcus Aurelius"),
-    ("The Penguin Book of English Short Stories", 1967, "Christopher Dolley"),
     ("The Great Gatsby", 1925, "F. Scott Fitzgerald"),
-    ("What Am I Doing Here", 1989, "Bruce Chatwin"),
     ("In Cold Blood", 1966, "Truman Capote"),
     ("Palmeirim de Inglaterra", 1567, "Francisco de Morais"),
-    ("My Family and Other Animals", 1956, "Gerald Durrell"),
     ("Liar's Poker", 1989, "Michael Lewis"),
     ("The Complete Fables", -600, "Aesop"),
     ("Complete Short Stories", 2005, "Graham Greene"),
@@ -158,7 +184,6 @@ OWNED = [
     ("Zen and the Art of Motorcycle Maintenance", 1974, "Robert M. Pirsig"),
     ("Gravity's Rainbow", 1973, "Thomas Pynchon"),
     ("Extraordinary Popular Delusions and the Madness of Crowds", 1841, "Charles Mackay"),
-    ("The Old Man Who Read Love Stories", 1989, "Luis Sepúlveda"),
     ("The Complete Calvin and Hobbes", 2005, "Bill Watterson"),
     ("Nathan Never 94: La dama di ghiaccio", 1999, "Sergio Bonelli Editore"),
     ("Surely You're Joking, Mr. Feynman!", 1985, "Richard P. Feynman"),
@@ -182,13 +207,9 @@ OWNED = [
     ("East of Eden", 1952, "John Steinbeck"),
     ("Emperor of Rome", 2023, "Mary Beard"),
     ("The Diamond as Big as the Ritz", 1922, "F. Scott Fitzgerald"),
-    ("The 2 Oz. Backpacker", 1982, "Robert S. Wood"),
     ("A Big Boy Did It and Ran Away", 2001, "Christopher Brookmyre"),
     ("The Lean Startup", 2011, "Eric Ries"),
     ("The Earthsea Quartet", 1993, "Ursula K. Le Guin"),
-    ("The Melancholy Death of Oyster Boy", 1997, "Tim Burton"),
-    ("The Adventure of the Christmas Pudding", 1960, "Agatha Christie"),
-    ("The Hollow", 1946, "Agatha Christie"),
     ("As Vidas Paralelas de Sherlock Holmes, Segunda Parte", None, "Joel Lima"),
     ("A Caribbean Mystery", 1964, "Agatha Christie"),
     ("Tales from Hans Andersen", 1978, "Hans Christian Andersen"),
@@ -201,13 +222,9 @@ OWNED = [
     ("Death of a Harvard Freshman", 1984, "Victoria Silver"),
     ("O Mandarim", 1880, "Eça de Queirós"),
     ("Survival Tips", 2002, "Clive Johnson"),
-    ("The Fellowship of the Ring", 1954, "J. R. R. Tolkien"),
     ("Os Lusíadas", 1572, "Luís de Camões"),
-    ("Le Petit Nicolas", 1960, "René Goscinny"),
     ("World Order", 2014, "Henry Kissinger"),
     ("Twenty Chickens for a Saddle", 2008, "Robyn Scott"),
-    ("The Viking Gods", 1220, "Snorri Sturluson"),
-    ("A Confissão da Leoa", 2012, "Mia Couto"),
     ("1587, A Year of No Significance", 1981, "Ray Huang"),
     ("The Unbearable Lightness of Being", 1984, "Milan Kundera"),
     ("East of West, Volume 1", 2013, "Jonathan Hickman"),
@@ -220,8 +237,6 @@ OWNED = [
     ("Absalom, Absalom!", 1936, "William Faulkner"),
     ("The Sacred and the Profane", 1957, "Mircea Eliade"),
     ("Beware of Pity", 1939, "Stefan Zweig"),
-    ("Dragonology", 2003, "Dugald Steer"),
-    ("The Dragonology Handbook", 2005, "Dugald Steer"),
     ("The Selected Works of T. S. Spivet", 2009, "Reif Larsen"),
     ("Cross-Sections: Castle", 1994, "Stephen Biesty"),
     ("The Way Things Work", 1988, "David Macaulay"),
@@ -230,7 +245,6 @@ OWNED = [
     ("Incredible Cross-Sections of Everything", 1997, "Stephen Biesty"),
     ("Incredible Cross-Sections", 1992, "Stephen Biesty"),
     ("Exploring Space", 2017, "Martin Jenkins"),
-    ("Cãopêndio", 2015, "Tóssan"),
     ("Memorial de Aires", 1908, "Machado de Assis"),
     ("2666", 2004, "Roberto Bolaño"),
     ("Mammoth Science", 2020, "David Macaulay"),
@@ -240,19 +254,9 @@ OWNED = [
     ("Cathedral", 1973, "David Macaulay"),
     ("Don Quixote", 1605, "Miguel de Cervantes"),
     ("Lello Universal", None, "José Lello and Edgar Lello"),
-    ("Treasure Island", 1883, "Robert Louis Stevenson"),
-    ("Harassment Architecture", 2019, "Mike Ma"),
     ("Blood Meridian", 1985, "Cormac McCarthy"),
     ("The Brothers Karamazov", 1880, "Fyodor Dostoevsky"),
     ("When China Rules the World", 2009, "Martin Jacques"),
-    ("The Hound of Death", 1933, "Agatha Christie"),
-    ("Harry Potter and the Philosopher's Stone", 1997, "J. K. Rowling"),
-    ("Harry Potter and the Chamber of Secrets", 1998, "J. K. Rowling"),
-    ("Harry Potter and the Prisoner of Azkaban", 1999, "J. K. Rowling"),
-    ("Harry Potter and the Goblet of Fire", 2000, "J. K. Rowling"),
-    ("Harry Potter and the Order of the Phoenix", 2003, "J. K. Rowling"),
-    ("Harry Potter and the Half-Blood Prince", 2005, "J. K. Rowling"),
-    ("Harry Potter and the Deathly Hallows", 2007, "J. K. Rowling"),
     ("Independent People", 1934, "Halldór Laxness"),
     ("Touchpoints: Birth to Three", 1992, "T. Berry Brazelton"),
     ("The World of Peter Rabbit", 1902, "Beatrix Potter"),
@@ -260,9 +264,6 @@ OWNED = [
     ("Arsène Lupin versus Herlock Sholmès", 1908, "Maurice Leblanc"),
     ("Confessions of Felix Krull", 1954, "Thomas Mann"),
     ("Nineteen Eighty-Four", 1949, "George Orwell"),
-    ("Northern Lights", 1995, "Philip Pullman"),
-    ("The Subtle Knife", 1997, "Philip Pullman"),
-    ("The Amber Spyglass", 2000, "Philip Pullman"),
     ("Our Little Adventures", 2020, "Tabitha Paige"),
     ("How It Works: The Baby", 2017, "Jason Hazeley and Joel Morris"),
     ("Winnie-the-Pooh: The Complete Collection", 1926, "A. A. Milne"),
@@ -278,11 +279,8 @@ OWNED = [
     ("So Long, See You Tomorrow", 1980, "William Maxwell"),
     ("Pale Fire", 1962, "Vladimir Nabokov"),
     ("Tokyo Express", 1958, "Seichō Matsumoto"),
-    ("Lolita", 1955, "Vladimir Nabokov"),
     ("One Hundred Years of Solitude", 1967, "Gabriel García Márquez"),
-    ("The Mysterious Island", 1875, "Jules Verne"),
     ("Game Theory: A Very Short Introduction", 2007, "Ken Binmore"),
-    ("The Honorary Consul", 1973, "Graham Greene"),
     ("A Fortunate Man", 1904, "Henrik Pontoppidan"),
     ("Risk: A Very Short Introduction", 2011, "Baruch Fischhoff and John Kadvany"),
     ("From Third World to First", 2000, "Lee Kuan Yew"),
@@ -528,31 +526,108 @@ def book_year(year):
     return f"{-year} BC" if year < 0 else f"{year} AD" if year < 1000 else str(year)
 
 
+# Icons, a dot to the pixel. In the Library: a clock for the book I'm reading, a closed
+# one for books I've read, and a star for favourites.
+MARKS = {
+    "reading": """
+...#####...
+..#.....#..
+.#...#...#.
+#....#....#
+#....#....#
+#....###..#
+#.........#
+#.........#
+.#.......#.
+..#.....#..
+...#####...""",
+    "read": """
+.#########.
+.##.######.
+.##.#...##.
+.##.#...##.
+.##.######.
+.##.######.
+.##.######.
+.##.######.
+.#########.
+.#.......#.
+.#########.""",
+    "favourite": """
+.....#.....
+.....#.....
+....###....
+....###....
+###########
+.#########.
+..#######..
+...#####...
+..#######..
+..###.###..
+.##.....##.""",
+    # The silver cross with a wolf's head found at Foss in southern Iceland. Drawn after
+    # the sketch in Árbók Hins íslenzka fornleifafélags, 1999.
+    "wolf": """
+....#####....
+.....###.....
+##...###...##
+##.###.###.##
+#####...#####
+##.###.###.##
+##...###...##
+.....###.....
+.##.#####.##.
+.###########.
+.###########.
+.#..#####..#.
+.##..###..##.
+..#########..
+....#####....
+....#.#.#....
+.....###.....""",
+}
+
+
+def dots(rows, kind):
+    runs = "".join(f"M{m.start()} {y}h{len(m[0])}v1h-{len(m[0])}z" for y, row in enumerate(rows) for m in re.finditer("#+", row))
+    return f'<svg class="{kind}" viewBox="0 0 {len(rows[0])} {len(rows)}" aria-hidden="true"><path d="{runs}"/></svg>'
+
+
+def pixels(name):
+    return dots(MARKS[name].split(), "wolf" if name == "wolf" else "mark")
+
+
 def books_table():
-    assert FAVOURITES <= {b[0] for b in BOOKS + OWNED}, "a favourite isn't in the library"
+    picks = json.loads((ROOT / "data/library.json").read_text())      # from /pick on the dev server
+    read_ones, favourites = set(picks["read"]) - {slug(READING_NOW)}, set(picks["favourites"])
+    assert read_ones | favourites <= {slug(b[0]) for b in BOOKS + OWNED}, "data/library.json has a book that isn't in the library"
+    # On the shelf: the one I'm reading, my favourites, the others I've read, then the rest.
+    shelf = sorted(BOOKS + OWNED, key=lambda b: (b[0] != READING_NOW, slug(b[0]) not in favourites, slug(b[0]) not in read_ones))
     rows = []
-    for i, (title, year, author, *note) in enumerate(BOOKS + OWNED):
+    for i, (title, year, author, *note) in enumerate(shelf):
         s = slug(title)
-        read = title != READING_NOW and i < len(BOOKS)
-        now = '<span class="now">Reading now</span>' if title == READING_NOW else ""
+        read = s in read_ones
         art = ROOT / f"public/covers/{s}-small.png"
         size = ' data-cover="%dx%d"' % struct.unpack(">II", art.read_bytes()[16:24]) if art.exists() else ""
-        star = title in FAVOURITES
-        mark = f'<span aria-hidden="true">{"★" if star else "✓"}</span>' if star or read else ""
-        mark += f'<span class="sr-only">{", ".join(["Read"] * read + ["Favourite"] * star)}</span>' if mark else ""
+        star = s in favourites
+        state = "reading" if title == READING_NOW else "read" if read else ""
+        says = ", ".join(["Reading now"] * (state == "reading") + ["Read"] * read + ["Favourite"] * star)
+        marks = (pixels(state) if state else '<span class="mark"></span>') + (pixels("favourite") if star else "")
+        mark = f'<span class="marks" title="{says}" aria-hidden="true">{marks}</span><span class="sr-only">{says}</span>' if says else ""
         rows.append(
-            f'<tr class="row xrow" data-slug="{s}" data-i="{i}" data-year="{year or ""}" data-title="{e(title)}" data-author="{e(author)}"{size}{" data-read" if i < len(BOOKS) else ""}{" data-favourite" if star else ""}>'
+            f'<tr class="row xrow" data-slug="{s}" data-i="{i}" data-year="{year or ""}" data-title="{e(title)}" data-author="{e(author)}"{size}{" data-read" if read else ""}{" data-favourite" if star else ""}>'
             f"<td>{book_year(year)}</td>"
-            f'<td><button class="xrow__toggle" type="button" aria-expanded="false" aria-controls="book-{s}">{e(title)}<span class="by"> by {e(author)}</span>{now}</button></td>'
+            f'<td><button class="xrow__toggle" type="button" aria-expanded="false" aria-controls="book-{s}">{e(title)}<span class="by"> by {e(author)}</span></button></td>'
             f'<td class="col-author">{e(author)}</td>'
             f'<td class="col-read">{mark}</td>'
             f"</tr>"
-            f'<tr class="note" id="book-{s}" hidden><td colspan="4">{e("".join(note))}</td></tr>'
+            f'<tr class="note{"" if note else " note--empty"}" id="book-{s}" hidden><td colspan="4">{e("".join(note))}</td></tr>'
         )
     return (
         '<div class="sort" role="radiogroup" aria-label="Show books"><span class="sort__label">Show</span>'
         '<button type="button" role="radio" aria-checked="true" data-show="">All</button>'
-        '<button type="button" role="radio" aria-checked="false" data-show="read">Read</button></div>'
+        f'<button type="button" role="radio" aria-checked="false" data-show="read">Read {pixels("read")}</button>'
+        f'<button type="button" role="radio" aria-checked="false" data-show="favourite">Favourites {pixels("favourite")}</button></div>'
         '<div class="sort" role="radiogroup" aria-label="Sort books"><span class="sort__label">Sort</span>'
         '<button type="button" role="radio" aria-checked="true" data-sort="shelf">Shelf</button>'
         '<button type="button" role="radio" aria-checked="false" data-sort="year">Year</button>'
@@ -569,6 +644,15 @@ def books_table():
     )
 
 
+def covers_picture():
+    """Filled in by library.js. The table says all of this too, so it's hidden from screen readers."""
+    return (
+        '<div class="covers js-covers" aria-hidden="true"><div class="covers__art">'
+        '<div class="covers__shelf"></div><div class="covers__front"></div></div>'
+        f'<p class="covers__what">{len(BOOKS + OWNED)} books</p></div>'
+    )
+
+
 def facts_table(rows):
     body = "".join(f"<tr><td>{e(a)}</td><td>{e(b)}</td></tr>" for a, b in rows)
     return f'<table class="tbl tbl--facts"><thead><tr><th>Feature</th><th>What it does</th></tr></thead><tbody>{body}</tbody></table>'
@@ -579,14 +663,24 @@ def facts_table(rows):
 COUNTRIES = json.loads((ROOT / "data/countries.json").read_text())  # from build_world.py
 
 
+def asset(path):
+    """The file's address, which changes with its contents. Browsers keep styles and
+    scripts for hours, and would show a new page with the old ones."""
+    return f"{path}?v={hashlib.sha256((ROOT / path[1:]).read_bytes()).hexdigest()[:8]}"
+
+
+FLAGS = sorted(json.loads((ROOT / "data/flags.json").read_text())["flags"])      # in public/flags.png
+CONTINENTS = json.loads((ROOT / "data/continents.json").read_text())  # from build_continents.py
+
+
 def continents_table():
-    names = ["Africa", "Asia", "Europe", "North America", "South America", "Oceania"]
+    names = list(CONTINENTS)
     total = {n: sum(c["continent"] == n for c in COUNTRIES.values()) for n in names}
     been = {n: sum(COUNTRIES[code]["continent"] == n for code, _ in PLACES) for n in names}
     most = max(total.values())
     rows = "".join(
         f'<tr class="row js-continent" data-continent="{n}">'
-        f'<td class="nowrap"><button class="xrow__toggle" type="button" aria-pressed="false">{n}</button></td>'
+        f'<td class="nowrap"><button class="xrow__toggle" type="button" aria-pressed="false">{dots(CONTINENTS[n], "land")}{n}</button></td>'
         f'<td class="count">{been[n]}/{total[n]}</td>'
         f'<td><span class="tally" aria-hidden="true" style="--been:{been[n]};--total:{total[n]};--most:{most}"></span></td></tr>'
         for n in names
@@ -602,9 +696,10 @@ def places_table():
     for code, note in sorted(PLACES, key=lambda p: fold(COUNTRIES[p[0]]["name"])):
         c = COUNTRIES[code]
         s = slug(c["name"])
+        flag = f'<canvas class="flag" data-i="{FLAGS.index(code)}" aria-hidden="true"></canvas>' if code in FLAGS else ""
         rows.append(
             f'<tr class="row xrow" data-slug="{s}" data-code="{code}" data-name="{e(c["name"])}" data-continent="{c["continent"]}">'
-            f'<td><button class="xrow__toggle" type="button" aria-expanded="false" aria-controls="place-{s}">{e(c["name"])}</button></td>'
+            f'<td><button class="xrow__toggle" type="button" aria-expanded="false" aria-controls="place-{s}">{flag}{e(c["name"])}</button></td>'
             f'<td class="nowrap">{c["continent"]}</td>'
             f"</tr>"
             f'<tr class="note" id="place-{s}" hidden><td colspan="2">{e(note)}</td></tr>'
@@ -626,7 +721,7 @@ def places_table():
 
 def world_figure():
     return (
-        '<div class="world js-world">'
+        f'<div class="world js-world" data-flags="{asset("/public/flags.png")}">'
         '<canvas class="world__canvas" role="img" aria-label="World map of the countries in the table on this page."></canvas>'
         '<div class="sort world__view" role="radiogroup" aria-label="View"><span class="sort__label">View</span>'
         '<button type="button" role="radio" aria-checked="true" data-view="globe">Globe</button>'
@@ -653,7 +748,7 @@ def page(path, title, description, current, main, scripts=(), kind=""):
         f'<kbd>{n}</kbd><span class="chip__label">{label}</span></a>'
         for n, (key, label, href) in enumerate(NAV, 1)
     )
-    extra = "".join(f'\n  <script src="{s}" defer></script>' for s in scripts)
+    extra = "".join(f'\n  <script src="{asset(s)}" defer></script>' for s in scripts)
     canonical = SITE + ("/" if path == "index" else "/" + path)
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -664,8 +759,8 @@ def page(path, title, description, current, main, scripts=(), kind=""):
   <meta name="description" content="{e(description)}" />
   <link rel="canonical" href="{canonical}" />
   <link rel="icon" href="/public/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/styles/themes.css" />
-  <link rel="stylesheet" href="/styles/site.css" />
+  <link rel="stylesheet" href="{asset("/styles/themes.css")}" />
+  <link rel="stylesheet" href="{asset("/styles/site.css")}" />
   <script>
     // Apply the visit's theme before first paint.
     try {{
@@ -689,7 +784,7 @@ def page(path, title, description, current, main, scripts=(), kind=""):
     </span>
   </footer>
 
-  <script src="/scripts/site.js" defer></script>{extra}
+  <script src="{asset("/scripts/site.js")}" defer></script>{extra}
 </body>
 </html>
 """
@@ -704,6 +799,13 @@ def intro(name, badge, paragraphs):
 CLOCK = '<span>Lisbon</span> <span><span class="js-time">--:--</span><span class="js-temp"></span></span>'
 
 
+# The icon from skiv.com's logo, in the colour of the text.
+SKIV = (
+    '<svg class="skiv" viewBox="0 0 138 118" fill="none" stroke="currentColor" stroke-width="12" aria-hidden="true">'
+    '<path d="M100.6 6L131.2 59L100.6 112H37.5L6.9 59L37.5 6H100.6Z"/><path d="M36.6 111V7L131.6 59L36.6 111Z" stroke-linejoin="bevel"/></svg>'
+)
+
+
 def about_body():
     author = next(b[2] for b in BOOKS if b[0] == READING_NOW)
     cover = slug(READING_NOW)
@@ -713,16 +815,22 @@ def about_body():
         f'<a class="book js-book" href="/library#{cover}" data-cover="/public/covers/{cover}.png?v={pick}">'
         f'<canvas class="book__cover" style="--ratio:{w / h:.3f}" aria-hidden="true"></canvas>{e(READING_NOW)}</a>'
     )
-    text = intro("Tomás Thor Palmeirim", "", [
-        'I work on product at <a href="https://skiv.com" target="_blank" rel="noopener noreferrer">Skiv</a>.',
+    cw, ch = struct.unpack(">II", (ROOT / "public/crest.png").read_bytes()[16:24])
+    crest = (
+        f'<button class="crest js-crest" type="button" aria-label="The Palmeirim coat of arms" data-crest="{asset("/public/crest.png")}" '
+        f'data-medium="{asset("/public/crest-medium.png")}" data-small="{asset("/public/crest-small.png")}"><canvas aria-hidden="true"></canvas></button>'
+    )
+    text = f'<section class="intro"><h1>I’m Tomás <span class="me">{pixels("wolf")}Thor</span> <span class="me">{crest}Palmeirim</span>.</h1> ' + "".join(f"<p>{p}</p>" for p in [
+        f'I work on product at <a class="book" href="https://skiv.com" target="_blank" rel="noopener noreferrer">{SKIV}Skiv</a>.',
         f"I’m currently reading {book} by {e(author)}.",
         f'<a href="mailto:{EMAIL}">Write to me</a> or <a href="https://x.com/0x_light" target="_blank" rel="noopener noreferrer">follow me on X</a>.',
-    ])
+    ]) + "</section>"
     return (
         text + '<div class="about__side js-side">'
         '<canvas class="daylight" role="img" aria-label="A globe showing where it is day and night now, with Lisbon marked."></canvas>'
         f'<p class="daylight__label" hidden>{CLOCK}</p>'
-        f'<canvas class="cover about__cover" style="--ratio:{w / h:.3f}" aria-hidden="true" hidden></canvas></div>'
+        f'<canvas class="cover about__cover" style="--ratio:{w / h:.3f}" aria-hidden="true" hidden></canvas>'
+        f'<canvas class="about__crest" style="--ratio:{cw / ch:.4f}" aria-hidden="true" hidden></canvas></div>'
     )
 
 
@@ -740,9 +848,9 @@ def tokens_picture(weeks=53):
     first = max(monday, min(days))
     since = f"{first.day} {first:%B}"
     return (
-        '<figure class="tokens js-tokens">'
+        '<figure class="tokens js-tokens"><div class="tokens__art">'
         f'<canvas role="img" aria-label="AI output tokens each day." '
-        f'data-start="{monday}" data-days="{",".join(map(str, counts))}"></canvas>'
+        f'data-start="{monday}" data-days="{",".join(map(str, counts))}"></canvas></div>'
         f'<figcaption>{total} <span class="tokens__what">output tokens since {since}</span></figcaption></figure>'
     )
 
@@ -771,7 +879,7 @@ PAGES = {
     ),
     "library": page(
         "library", "Library · Tomás Thor Palmeirim", "Books Tomás Thor Palmeirim owns or has read.",
-        "library", section("Library", "<p>Books I own or have read.</p>" + books_table()), scripts=("/scripts/library.js",), kind="library",
+        "library", section("Library", "<p>Books I own or have read.</p>" + books_table()) + covers_picture(), scripts=("/scripts/library.js",), kind="library",
     ),
     "travels": page(
         "travels", "Travels · Tomás Thor Palmeirim", "Places Tomás Thor Palmeirim has been.",

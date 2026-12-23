@@ -1,16 +1,18 @@
 // Covers for /library, engraved in one colour by scripts/engrave.py or the cover
-// picker (scripts/cover-picker.html). On wide screens they stand in rows beside
-// the table, favourites first and starred, and opening a book shows its cover
-// large, kept in view. On narrow ones the cover sits in the open note. Books
-// without a cover are left out.
+// picker (scripts/cover-picker.html). They stand on a shelf, favourites first and
+// starred: beside the table on wide screens, and above it on small ones, in rows
+// you swipe along. Opening a book puts its cover there, large, and kept in view.
 
 (function () {
   "use strict";
 
-  var tbody = document.querySelector(".tbl--books tbody"), page = document.querySelector(".page--library");
-  if (!tbody || !page) return;
+  var tbody = document.querySelector(".tbl--books tbody"), side = document.querySelector(".js-covers");
+  if (!tbody || !side) return;
+  var shelf = side.querySelector(".covers__shelf"), front = side.querySelector(".covers__front"), what = side.querySelector(".covers__what");
+  var wide = matchMedia("(min-width: 1100px)");
 
   var ENGRAVING = 2;      // raise it when every cover is engraved anew, so browsers fetch them again
+  var TALL = 120, GAP = 8;      // of the covers on the shelf
   var ink, paper, art = [];     // every canvas on the page, with its picture
 
   function luma(rgb) {
@@ -43,14 +45,19 @@
     return [[480, ""], [240, "-medium"]].filter(function (s) { return real % s[0] === 0; }).concat([[120, "-small"]])[0];
   }
 
-  // Shelved covers are fetched as they come near the screen.
-  var near = new IntersectionObserver(function (list) {
-    list.forEach(function (x) {
-      if (!x.isIntersecting) return;
-      near.unobserve(x.target);
-      x.target.load();
-    });
-  }, { rootMargin: "800px" });
+  // Shelved covers are fetched as they come near the part of the shelf you see.
+  var near = null;
+  function watch() {
+    if (near) near.disconnect();
+    near = new IntersectionObserver(function (list) {
+      list.forEach(function (x) {
+        if (!x.isIntersecting) return;
+        near.unobserve(x.target);
+        x.target.load();
+      });
+    }, wide.matches ? { rootMargin: "800px" } : { root: shelf, rootMargin: "1200px" });
+    art.forEach(function (it) { if (!it.img.src) near.observe(it.canvas); });
+  }
 
   function cover(row, id, tall, later) {
     var it = { canvas: document.createElement("canvas"), img: new Image() };
@@ -61,7 +68,7 @@
     it.canvas.style.height = box[1] * tall / 120 + "px";
     it.img.onload = function () { paint(it); };
     it.canvas.load = function () { it.img.src = "/public/covers/" + row.dataset.slug + fit[1] + ".png?v=" + ENGRAVING + "-" + id; };
-    if (later) near.observe(it.canvas); else it.canvas.load();
+    if (!later) it.canvas.load();
     art.push(it);
     return it.canvas;
   }
@@ -70,19 +77,14 @@
     var rows = Array.prototype.slice.call(tbody.querySelectorAll(".xrow")).filter(function (r) { return picks[r.dataset.slug]; });
     if (!rows.length) return;
 
-    // The table does all of this too, so the shelf stays out of the tab order.
-    var side = document.createElement("div"), shelf = document.createElement("div"), front = document.createElement("div");
-    side.className = "covers"; shelf.className = "covers__shelf"; front.className = "covers__front";
-    side.setAttribute("aria-hidden", "true");
-    side.append(shelf, front);
-    page.append(side);
     colours();
 
     rows.forEach(function (row) {
       var spot = document.createElement("div");
+      spot.className = "spot";
       spot.title = row.dataset.title;
-      if ("favourite" in row.dataset) spot.className = "is-favourite";
-      spot.append(cover(row, picks[row.dataset.slug], 120, true));
+      spot.append(cover(row, picks[row.dataset.slug], TALL, true));
+      if ("favourite" in row.dataset) spot.append(row.querySelector(".mark:last-child").cloneNode(true));
       spot.addEventListener("click", function () { open(row); });
       spot.addEventListener("mouseenter", function () { row.classList.add("is-near"); });
       spot.addEventListener("mouseleave", function () { row.classList.remove("is-near"); });
@@ -91,19 +93,48 @@
       row.spot = spot;
     });
 
-    // Favourites first, then the table's order.
-    function arrange() {
-      rows.sort(function (a, b) {
-        return ("favourite" in b.dataset) - ("favourite" in a.dataset) || a.rowIndex - b.rowIndex;
-      }).forEach(function (r) { shelf.append(r.spot); });
+    // How many rows fit above the table. Beside it, the shelf wraps by itself.
+    function lines() {
+      return wide.matches ? 0 : Math.max(1, Math.floor((shelf.clientHeight + GAP) / (TALL + GAP)));
     }
-    arrange();
+
+    function many() {
+      var n = rows.filter(function (r) { return !r.hidden; }).length;
+      return n + (n === 1 ? " book" : " books");
+    }
+
+    // Favourites first, then the table's order and filter.
+    function arrange() {
+      var shown = rows.filter(function (r) { return !r.hidden; }).sort(function (a, b) {
+        return ("favourite" in b.dataset) - ("favourite" in a.dataset) || a.rowIndex - b.rowIndex;
+      });
+      what.textContent = many();
+      count = lines();
+      if (!count) shelf.replaceChildren.apply(shelf, shown.map(function (r) { return r.spot; }));
+      else {
+        // Each goes in the row that's shortest so far, so they end together.
+        var parts = [], long = [];
+        for (var i = 0; i < count; i++) {
+          parts.push(document.createElement("div"));
+          parts[i].className = "covers__row";
+          long.push(0);
+        }
+        shown.forEach(function (r) {
+          var k = long.indexOf(Math.min.apply(null, long));
+          parts[k].append(r.spot);
+          long[k] += parseFloat(r.spot.firstChild.style.width) + GAP;
+        });
+        shelf.replaceChildren.apply(shelf, parts);
+      }
+      shelf.scrollLeft = 0;
+      watch();
+    }
 
     function open(row) {
       var btn = row.querySelector(".xrow__toggle");
       row.classList.remove("is-near");
       btn.click();
-      btn.focus({ preventScroll: true });      // so the arrow keys carry on from here
+      if (matchMedia("(hover: hover)").matches) btn.focus({ preventScroll: true });      // so the arrow keys carry on from here
       row.scrollIntoView({ block: "nearest" });
     }
 
@@ -111,17 +142,13 @@
       var row = tbody.querySelector(".xrow.is-open"), id = row && picks[row.dataset.slug];
       side.classList.toggle("is-open", !!id);
       front.textContent = "";
+      what.textContent = id ? row.dataset.title + " by " + row.dataset.author : many();
       if (!id) return;
-      var note = row.nextElementSibling;
-      if (!row.big) {
-        row.big = cover(row, id, 480);
-        var copy = cover(row, id, 240);
-        copy.setAttribute("aria-hidden", "true");
-        note.classList.toggle("note--cover", !note.textContent);
-        note.firstElementChild.prepend(copy);
-      }
-      note.hidden = false;      // with nothing written about it, the note is just the cover
-      front.append(row.big);
+      var tall = wide.matches ? 480 : shelf.clientHeight >= 240 ? 240 : 120;
+      row.big = row.big || {};
+      front.append(row.big[tall] = row.big[tall] || cover(row, id, tall));
+      // Close it, and the shelf is where the book stands.
+      shelf.scrollLeft = row.spot.offsetLeft - (shelf.clientWidth - row.spot.offsetWidth) / 2;
     }
 
     front.addEventListener("click", function () {
@@ -130,12 +157,18 @@
     });
     tbody.addEventListener("rowtoggle", show);
 
-    // The shelf follows the table's order and filter.
+    var count = 0;
+    function refit() {
+      if (lines() !== count) arrange();
+      show();
+    }
+    arrange();
+    wide.addEventListener("change", refit);
+    window.addEventListener("resize", function () { if (lines() !== count) refit(); });
+
     new MutationObserver(function (list) {
-      if (list.some(function (m) { return m.type === "childList" && m.target === tbody; })) {
-        arrange();
-      }
-      rows.forEach(function (r) { r.spot.hidden = r.hidden; });
+      var moved = list.some(function (m) { return m.type === "childList" ? m.target === tbody : m.target.classList.contains("xrow"); });
+      if (moved) { arrange(); show(); }
     }).observe(tbody, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
 
     new MutationObserver(function () { colours(); art.forEach(paint); })

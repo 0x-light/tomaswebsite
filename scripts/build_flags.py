@@ -4,14 +4,16 @@
     python3 scripts/build_flags.py <folder of 4x3 SVGs named pt.svg, fr.svg, ...>
 
 Source: lipis/flag-icons (MIT), flags/4x3. Every SVG in the folder is converted.
-Writes data/flags.json: a bitmap per flag, for scripts/travels.js to draw.
+Writes data/flags.json, a bitmap per flag, for scripts/travels.js to draw, and
+public/flags.png, small ones for the table, in order of code.
 
 Colours become the patterns engravers used for them (the Petra Sancta system):
 red upright lines, blue level lines, green slanted, orange slanted the other
 way, yellow dots, black solid, white blank. Every area gets an outline, and
 stars and emblems too small to hold a pattern are inked solid. Coats of arms
 and the like, listed in flag_crests.py, are engraved from the artwork itself;
-the Vatican's is redrawn there.
+the Vatican's is redrawn there. The small ones have no room for patterns, so
+there each colour is a shade.
 """
 
 import base64
@@ -21,6 +23,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -30,6 +33,7 @@ from flag_crests import ART, DRAWN, FROM_SCRATCH  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 W, H = 192, 144
+SMALL = (16, 12)
 UNIT = W / 96
 SIDE = 1280
 SCALE = SIDE / W
@@ -124,6 +128,51 @@ def pattern(k, x, y):
         "k": True,
         "w": False,
     }[k]
+
+
+def shades(grid):
+    """How dark each colour is on a small flag, from 0 to 1. The main ones are spread
+    evenly, the darkest first, so that neighbours always stand apart."""
+    n = Counter(grid)
+    main = [k for k in "kbgrsoyw" if n[k] > len(grid) * 0.03]
+    if len(main) == 1:
+        shade = {main[0]: 0.5}
+    else:
+        shade = {k: 1 - i / (len(main) - 1) for i, k in enumerate(main)}
+        if len(main) == 2 and main[1] not in "yw":
+            shade[main[1]] = 0.4
+    for k in "kbgrs":
+        shade.setdefault(k, 1)
+    for k in "oyw":
+        shade.setdefault(k, 0.5 if "w" in main else 0)
+    return shade
+
+
+def small(grid):
+    """The flag in whole dots, for screens with one, two and three to the pixel."""
+    shade, sizes = shades(grid), []
+    for k in (1, 2, 3):
+        cw, ch = W // (SMALL[0] * k), H // (SMALL[1] * k)
+        sizes.append([[
+            shade[Counter(grid[(y * ch + j) * W + x * cw + i] for i in range(cw) for j in range(ch)).most_common(1)[0][0]]
+            for x in range(SMALL[0] * k)] for y in range(SMALL[1] * k)])
+    return sizes
+
+
+def save_small(path, flags):
+    """One grey PNG: a row for each flag, its three sizes side by side. White is paper."""
+    lines = b""
+    for sizes in flags:
+        for y in range(SMALL[1] * 3):
+            row = [v for size in sizes for v in (size[y] if y < len(size) else [0] * len(size[0]))]
+            lines += b"\0" + bytes(round(255 * (1 - v)) for v in row)
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    size = struct.pack(">IIBBBBB", SMALL[0] * 6, SMALL[1] * 3 * len(flags), 8, 0, 0, 0, 0)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", size) + chunk(b"IDAT", zlib.compress(lines, 9)) + chunk(b"IEND", b""))
+    print("wrote", path.relative_to(ROOT), path.stat().st_size, "bytes")
 
 
 def engrave(grid, corner_flag=False):
@@ -257,6 +306,9 @@ def convert(source):
             at = pixels(source, tmp)
         grid = letters(at)
         art = find_art(code, at) if code in ART else None
+    drawn = DRAWN[code]() if code in DRAWN else {}
+    tiny = small(grid if not drawn else [
+        "k" if drawn.get((i % W, i // W)) else "y" if i % W < W // 2 else "w" for i in range(W * H)])
     if art:
         # Lay the ground over it first, so nothing of it is engraved twice.
         behind = ART[code][1]
@@ -270,15 +322,17 @@ def convert(source):
     ink = engrave(grid, code in ("AU", "FJ", "NZ"))
     if art:
         engrave_art(ink, *art)
-    for (x, y), on in (DRAWN[code]() if code in DRAWN else {}).items():
+    for (x, y), on in drawn.items():
         ink[y * W + x] = on
     data = bytes(sum(ink[i + b] << (7 - b) for b in range(8)) for i in range(0, W * H, 8))
-    return code, base64.b64encode(data).decode()
+    return code, (base64.b64encode(data).decode(), tiny)
 
 
 def main(folder):
     with ProcessPoolExecutor(6) as pool:
-        flags = dict(pool.map(convert, sorted(Path(folder).glob("*.svg")) + list(FROM_SCRATCH)))
+        made = dict(pool.map(convert, sorted(Path(folder).glob("*.svg")) + list(FROM_SCRATCH)))
+    flags = {code: data for code, (data, _) in made.items()}
+    save_small(ROOT / "public/flags.png", [made[code][1] for code in sorted(made)])
     out = ROOT / "data/flags.json"
     out.write_text(json.dumps({"w": W, "h": H, "flags": flags}, separators=(",", ":")))
     print("wrote", out.relative_to(ROOT), len(flags), "flags,", out.stat().st_size, "bytes")

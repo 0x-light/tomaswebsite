@@ -64,12 +64,13 @@
   //
   // A cell is land or sea, judged by its middle, and never something in between:
   // fading the ones on a coast makes the globe look blurry as it turns.
+  //
+  // Each kind of cell has its own pictures. Safari copies a canvas only when it
+  // paints, so if they shared one, the last kind drawn would replace the others.
 
   function Cells(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
-    this.tiny = document.createElement("canvas");
-    this.big = document.createElement("canvas");
     this.key = "";
   }
 
@@ -88,25 +89,34 @@
     if (key !== this.key) {
       this.key = key;
       this.dots = new Float32Array(n); this.squares = new Float32Array(n); this.solid = new Float32Array(n);
-      this.tiny.width = g.nx; this.tiny.height = g.ny;
-      this.image = this.tiny.getContext("2d").createImageData(g.nx, g.ny);
       var px = Math.round(g.c * g.dpr), gap = px > 2 ? Math.max(1, Math.round(g.gap * g.dpr)) : 0;
       var dot = Math.max(1, Math.round(g.dot * g.dpr));
       if ((px - dot) % 2) dot++;
-      this.px = px;
-      this.big.width = g.nx * px; this.big.height = g.ny * px;
-      this.squareMask = mask(px, gap >> 1, px - gap, this.big);
-      this.dotMask = mask(px, (px - dot) / 2, dot, this.big);
+      this.wide = g.nx * px; this.high = g.ny * px;
+      this.layers = [
+        layer(this.dots, g, mask(px, (px - dot) / 2, dot, this.wide, this.high)),
+        layer(this.squares, g, mask(px, gap >> 1, px - gap, this.wide, this.high)),
+        layer(this.solid, g, null)
+      ];
     } else {
       this.dots.fill(0); this.squares.fill(0); this.solid.fill(0);
     }
   };
 
-  function mask(px, at, side, size) {
-    var tile = document.createElement("canvas"), out = document.createElement("canvas");
-    tile.width = tile.height = px;
+  function picture(w, h) {
+    var c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    return c;
+  }
+
+  function layer(ink, g, mask) {
+    var tiny = picture(g.nx, g.ny);
+    return { ink: ink, mask: mask, tiny: tiny, image: tiny.getContext("2d").createImageData(g.nx, g.ny), big: mask && picture(mask.width, mask.height) };
+  }
+
+  function mask(px, at, side, w, h) {
+    var tile = picture(px, px), out = picture(w, h);
     tile.getContext("2d").fillRect(at, at, side, side);
-    out.width = size.width; out.height = size.height;
     var o = out.getContext("2d");
     o.fillStyle = o.createPattern(tile, "repeat");
     o.fillRect(0, 0, out.width, out.height);
@@ -115,26 +125,28 @@
 
   // Adds the three kinds of cell to the canvas in one colour.
   Cells.prototype.end = function (g, colour) {
-    var rgb = colour.match(/[\d.]+/g).map(Number), rgba = rgb[0] | rgb[1] << 8 | rgb[2] << 16, self = this, ctx = this.ctx, big = this.big.getContext("2d");
-    var x = Math.round(g.ox * g.dpr), y = Math.round(g.oy * g.dpr), w = this.big.width, h = this.big.height;
+    var rgb = colour.match(/[\d.]+/g).map(Number), rgba = rgb[0] | rgb[1] << 8 | rgb[2] << 16, ctx = this.ctx;
+    var x = Math.round(g.ox * g.dpr), y = Math.round(g.oy * g.dpr), w = this.wide, h = this.high;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.imageSmoothingEnabled = big.imageSmoothingEnabled = false;
-    [[this.dots, this.dotMask], [this.squares, this.squareMask], [this.solid, null]].forEach(function (layer) {
-      var ink = layer[0], d = new Uint32Array(self.image.data.buffer), any = false;
+    ctx.imageSmoothingEnabled = false;
+    this.layers.forEach(function (l) {
+      var ink = l.ink, d = new Uint32Array(l.image.data.buffer), any = false;
       for (var n = 0; n < ink.length; n++) {
         var a = ink[n];
         d[n] = rgba | (a >= 1 ? 255 : a * 255 + 0.5) << 24;
         if (a) any = true;
       }
       if (!any) return;
-      self.tiny.getContext("2d").putImageData(self.image, 0, 0);
-      if (!layer[1]) { ctx.drawImage(self.tiny, x, y, w, h); return; }
+      l.tiny.getContext("2d").putImageData(l.image, 0, 0);
+      if (!l.mask) { ctx.drawImage(l.tiny, x, y, w, h); return; }
+      var big = l.big.getContext("2d");
+      big.imageSmoothingEnabled = false;
       big.globalCompositeOperation = "copy";
-      big.drawImage(self.tiny, 0, 0, w, h);
+      big.drawImage(l.tiny, 0, 0, w, h);
       big.globalCompositeOperation = "destination-in";
-      big.drawImage(layer[1], 0, 0);
-      ctx.drawImage(self.big, x, y);
+      big.drawImage(l.mask, 0, 0);
+      ctx.drawImage(l.big, x, y);
     });
     ctx.restore();
   };
