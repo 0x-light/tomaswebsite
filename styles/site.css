@@ -454,22 +454,18 @@ kbd {
   flex-direction: column;
   justify-content: center;
   gap: 8px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
+  overflow: clip;
+  touch-action: pan-y;       /* library.js follows a swipe across it */
 }
-.covers__shelf::-webkit-scrollbar { display: none; }
 .covers__row { display: flex; gap: 8px; width: max-content; padding: 0 var(--edge); will-change: transform; }      /* it moves along with the table */
 .covers__front { display: none; place-content: center; cursor: pointer; }
 .covers.is-open .covers__front { display: grid; }
 .covers__what { height: var(--lh); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-.spot { position: relative; cursor: pointer; }
+.spot { display: grid; cursor: pointer; }      /* the icons lie on the cover; positioned, each would cost a layer as the shelf moves */
+.spot > * { grid-area: 1 / 1; }
 .spot__marks {
-  position: absolute;
-  top: 0;
-  right: 0;
+  place-self: start end;
   display: flex;
   gap: 4px;
   padding: 3px;

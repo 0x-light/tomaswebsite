@@ -74,13 +74,12 @@
         icons.forEach(function (icon) { tag.append(icon.cloneNode(true)); });
         spot.append(tag);
       }
-      spot.addEventListener("pointerdown", function () { large(row); }, { passive: true });
-      spot.addEventListener("click", function () { open(row); });
       spot.addEventListener("mouseenter", function () { row.classList.add("is-near"); });
       spot.addEventListener("mouseleave", function () { row.classList.remove("is-near"); });
       row.addEventListener("mouseenter", function () { spot.classList.add("is-near"); });
       row.addEventListener("mouseleave", function () { spot.classList.remove("is-near"); });
       row.spot = spot;
+      spot.row = row;
     });
 
     var next = 0, books = side.dataset.books.split(",");
@@ -95,22 +94,33 @@
     function large(row) {
       var tall = wide.matches ? 480 : shelf.clientHeight >= 240 ? 240 : 120, all = row.big = row.big || {};
       if (all[tall]) return all[tall];
-      var it = cover(row, tall), img = new Image(), dots = fits(tall, 480) ? 480 : fits(tall, 240) ? 240 : 120;
-      it.img = row.small.img; it.x = row.small.x;
-      paint(it);
-      img.onload = function () {
-        it.img = img; it.x = 0; it.w = img.naturalWidth; it.h = img.naturalHeight; it.dot = tall / dots;
-        paint(it);
-      };
+      var img = new Image(), dots = fits(tall, 480) ? 480 : fits(tall, 240) ? 240 : 120, it = null;
+      function finer() { it.img = img; it.x = 0; it.w = img.naturalWidth; it.h = img.naturalHeight; it.dot = tall / dots; }
+      img.onload = function () { if (it) { finer(); paint(it); } };
       img.src = "/public/covers/" + row.dataset.slug + { 480: "", 240: "-medium", 120: "-small" }[dots] + ".png?v=" + row.dataset.art;
-      return all[tall] = it.canvas;
+      return all[tall] = function () {
+        if (it) return it.canvas;
+        it = cover(row, tall);
+        if (img.complete && img.naturalWidth) finer(); else { it.img = row.small.img; it.x = row.small.x; }
+        paint(it);
+        return it.canvas;
+      };
     }
 
     // It's on its way as soon as you press, before you let go.
+    // The shelf listens for all its covers: phones look every listener up again as it moves.
     tbody.addEventListener("pointerdown", function (e) {
       var row = e.target.closest(".xrow[data-cover]");
       if (row) large(row);
     }, { passive: true });
+    shelf.addEventListener("pointerdown", function (e) {
+      var spot = e.target.closest(".spot");
+      if (spot) large(spot.row);
+    }, { passive: true });
+    shelf.addEventListener("click", function (e) {
+      var spot = e.target.closest(".spot");
+      if (spot) open(spot.row);
+    });
 
     // How many rows fit above the table. Beside it, the shelf wraps by itself.
     function lines() {
@@ -127,6 +137,7 @@
     function arrange() {
       shown = rows.filter(function (r) { return !r.hidden; }).sort(function (a, b) { return a.rowIndex - b.rowIndex; });
       what.textContent = many();
+      renew();
       count = lines();
       if (!count) shelf.replaceChildren.apply(shelf, shown.map(function (r) { return r.spot; }));
       else {
@@ -144,32 +155,54 @@
         });
         shelf.replaceChildren.apply(shelf, parts);
       }
-      pairs = null;
-      go("page", true);
+      follow(true);
     }
 
     // ── Scrolling together ──
-    // On small screens the shelf and the table show the same books: whichever you move
-    // leads, and the other comes along. A script would hear of each step too late to keep
-    // up with a finger, so the browser moves it, on the leader's own scroll timeline.
-    // The table leads until you swipe the shelf, and again once the shelf comes to rest.
+    // On small screens the shelf and the table show the same books, and there's one
+    // position for both: the page's. As the page scrolls, the browser slides the covers
+    // along on its scroll timeline (a script would hear of each step too late to keep up).
+    // A swipe across the covers is followed here instead, and moves them and the page in
+    // the same frame.
 
-    var list = tbody.closest(".sec"), root = document.documentElement;
-    var pairs = null;      // the same place in both, [page, shelf], from start to end
-    var lead = "", moves = [], step = null, touch = null, held = false, rest = 0;
+    var root = document.documentElement;
+    var pairs = null;               // the same place in both, [page, shelf], from start to end
+    var bend = { from: 0, by: 0 };  // how far apart they were when one set off, and where
+    var at = 0, far = 0;            // how far along the shelf is, and can go
+    var moves = [];                 // the covers', while they follow the page
+    var swipe = null, frame = 0, rest = 0;
+
+    // The height of the screen without a phone's toolbar, which comes and goes.
+    var full = document.createElement("div"), tall = 0, across = 0;
+    full.style.cssText = "position:fixed;top:0;width:0;height:100vh;height:100lvh;visibility:hidden;pointer-events:none";
+    document.body.append(full);
+
+    // Whether the screen got wider, narrower or taller than it's been.
+    function resized() {
+      var was = across + " " + tall;
+      if (root.clientWidth !== across) { across = root.clientWidth; tall = 0; }
+      tall = Math.max(tall, full.offsetHeight, window.innerHeight);
+      return was !== across + " " + tall;
+    }
+
+    function reach() {
+      return Math.max(0, Math.max.apply(null, Array.from(shelf.children, function (r) { return r.offsetWidth; })) - shelf.clientWidth);
+    }
 
     // Rows and covers aren't all the same size, so where they'd line up is evened out
     // over the books around, or you'd see the speed change.
     function survey() {
+      resized();
       var t = tbody.getBoundingClientRect(), n = shown.length, k = Math.min(12, n - 1);
-      var ends = [t.bottom + window.scrollY - root.clientHeight, Math.max.apply(null, Array.from(shelf.children, function (r) { return r.offsetWidth; })) - shelf.clientWidth];
+      var deep = t.bottom + window.scrollY - tall;
+      far = reach();
       pairs = [];
-      if (!n || ends[0] < 1 || ends[1] < 1) return;
+      if (!n || deep < 1 || far < 1) return;
       var left = shelf.firstChild.getBoundingClientRect().left, along = [];
       var off = shown.map(function (r, i) {
         var a = r.getBoundingClientRect(), b = r.spot.getBoundingClientRect();
         along.push((a.top + a.height / 2 - t.top) / t.height);
-        return (b.left + b.width / 2 - left) / (ends[1] + shelf.clientWidth) - along[i];
+        return (b.left + b.width / 2 - left) / (far + shelf.clientWidth) - along[i];
       });
       for (var twice = 0; twice < 2; twice++) {
         off = off.map(function (_, i) {
@@ -178,101 +211,197 @@
         });
       }
       pairs.push([0, 0]);
-      for (var i = 4; i < n - 4; i += 4) pairs.push([along[i] * ends[0], (along[i] + off[i]) * ends[1]]);
-      pairs.push(ends);
+      for (var i = 4; i < n - 4; i += 4) pairs.push([along[i] * deep, (along[i] + off[i]) * far]);
+      pairs.push([deep, far]);
     }
 
-    // Where the other one is when this one (0 is the page, 1 the shelf) is here.
+    // Where the other one is when this one (0 is the page, 1 the shelf) is here. If they
+    // were apart when it set off, they close in on each other instead of jumping.
     function match(here, one) {
-      var i = 1, end = pairs[pairs.length - 1][one];
-      here = Math.max(0, Math.min(end, here));
+      var i = 1, two = 1 - one, end = pairs[pairs.length - 1];
+      here = Math.max(0, Math.min(end[one], here));
       while (i < pairs.length - 1 && pairs[i][one] < here) i++;
-      var a = pairs[i - 1], b = pairs[i], two = 1 - one;
-      return a[two] + (b[two] - a[two]) * (here - a[one]) / (b[one] - a[one] || 1);
+      var a = pairs[i - 1], b = pairs[i], near = Math.max(0, 1 - Math.abs(here - bend.from) / 400);
+      var there = a[two] + (b[two] - a[two]) * (here - a[one]) / (b[one] - a[one] || 1) + bend.by * near * near;
+      return Math.max(0, Math.min(end[two], there));
     }
 
-    // Stops the one that was moved where it is, and makes that its own scroll position.
-    function still() {
-      var moved = moves.length && new DOMMatrix(getComputedStyle(lead === "page" ? shelf.firstChild : list).transform);
+    function setOff(one, here, there) {
+      bend = { from: here, by: 0 };
+      bend.by = there - match(here, one);
+    }
+
+    // A whole number of the screen's pixels, so the covers stay crisp.
+    function whole(x) { var dots = window.devicePixelRatio || 1; return Math.round(x * dots) / dots; }
+
+    function place(x) {
+      at = x;
+      Array.from(shelf.children).forEach(function (r) { r.style.transform = "translate3d(" + -whole(x) + "px,0,0)"; });
+    }
+
+    // Stops the covers where they are.
+    function hold() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      if (!moves.length) return;
+      place(match(window.scrollY, 0));
       moves.forEach(function (m) { m.cancel(); });
-      if (moved && lead === "page") shelf.scrollLeft -= moved.e;
-      if (moved && lead === "shelf") window.scrollTo(0, window.scrollY - moved.f);
-      moves = []; step = null; lead = "";
+      moves = [];
     }
 
-    function go(who, jump) {
-      still();
+    // What's on the page has changed, so where they line up has too.
+    function renew() { hold(); pairs = null; }
+
+    // The covers go along with the page: from where they are, or straight to its place.
+    function follow(jump) {
+      hold();
+      clearTimeout(rest);
+      rest = 0;
       if (wide.matches || side.classList.contains("is-open")) return;
       if (!pairs) survey();
-      if (!pairs.length) return;
-      lead = who;
-      var one = who === "page" ? 0 : 1, two = 1 - one, ends = pairs[pairs.length - 1];
-      var here = one ? shelf.scrollLeft : window.scrollY, base = one ? window.scrollY : shelf.scrollLeft;
-      var start = Math.max(0, Math.min(ends[one], here)), apart = jump ? 0 : base - match(here, one);
-      var frames = pairs.map(function (p) { return [p[one], p[two]]; }).concat([[start, match(here, one)]])
-        .sort(function (a, b) { return a[0] - b[0]; })
-        .map(function (p) {
-          // If they were apart, they close in on each other instead of jumping.
-          var near = Math.max(0, 1 - Math.abs(p[0] - start) / 400), to = Math.max(0, Math.min(ends[two], p[1] + apart * near * near));
-          return { offset: p[0] / ends[one], transform: one ? "translate3d(0," + (base - to) + "px,0)" : "translate3d(" + (base - to) + "px,0,0)" };
-        });
-      var how = { fill: "both", duration: 1000 };
-      if (window.ScrollTimeline) {
-        how = { fill: "both", rangeStart: "0px", rangeEnd: ends[one] + "px", timeline: new ScrollTimeline(one ? { source: shelf, axis: "inline" } : { source: root, axis: "block" }) };
-      }
-      moves = (one ? [list] : Array.from(shelf.children)).map(function (el) { return el.animate(frames, how); });
-      if (window.ScrollTimeline) return;
-      // Older browsers: the same, a step at a time.
-      step = function () {
-        var at = Math.max(0, Math.min(1, (one ? shelf.scrollLeft : window.scrollY) / ends[one]));
-        moves.forEach(function (m) { m.currentTime = at * 1000; });
-      };
-      moves.forEach(function (m) { m.pause(); });
-      step();
+      if (!pairs.length) return place(Math.max(0, Math.min(far, at)));
+      var here = window.scrollY, deep = pairs[pairs.length - 1][0];
+      bend = { from: 0, by: 0 };
+      if (!jump) setOff(0, here, at);
+      place(match(here, 0));
+      if (!window.ScrollTimeline) return;
+      var stops = pairs.map(function (p) { return p[0]; });
+      if (bend.by) for (var y = here - 400; y <= here + 400; y += 50) if (y > 0 && y < deep) stops.push(y);
+      var frames = stops.sort(function (a, b) { return a - b; }).map(function (y) {
+        return { offset: y / deep, transform: "translate3d(" + -match(y, 0) + "px,0,0)" };
+      });
+      moves = Array.from(shelf.children).map(function (el) {
+        return el.animate(frames, { fill: "both", rangeStart: "0px", rangeEnd: deep + "px", timeline: new ScrollTimeline({ source: root, axis: "block" }) });
+      });
     }
 
-    function settle() {
+    // The shelf goes here, and the page with it. Past its ends, only the shelf does.
+    function lead(x) {
+      place(x);
+      if (pairs.length) window.scrollTo({ top: match(x, 1), behavior: "instant" });
+    }
+
+    function setOut() {
+      hold();
       clearTimeout(rest);
-      rest = setTimeout(function () { if (lead === "shelf" && !held) go("page"); }, 150);
+      rest = 0;
+      if (!pairs) survey();
+      if (pairs.length) setOff(1, at, window.scrollY);
     }
 
-    window.addEventListener("scroll", function () {
-      if (lead === "page" && step) step();
-      // Scrolling on from an open book puts it back on the shelf.
-      if (from !== null && !wide.matches && Math.abs(window.scrollY - from) > 20) { away = true; show(); }
-    }, { passive: true });
-    shelf.addEventListener("scroll", function () {
-      if (lead !== "shelf") return;
-      if (step) step();
-      settle();
-    }, { passive: true });
+    // Past its ends the shelf gives less and less, as everything does on a phone, and
+    // this is how far it gives for a finger that's this far past, and the other way round.
+    function give(d) { var w = shelf.clientWidth; return w - w / (d * 0.55 / w + 1); }
+    function pull(d) { var w = shelf.clientWidth; return w * d / (0.55 * (w - d)); }
+    function past(x, how) { return x < 0 ? -how(-x) : x > far ? far + how(x - far) : x; }
+
+    // Let go at this speed, in pixels a millisecond, it slows down as the page itself does
+    // on a phone, and springs back from past its ends.
+    function glide(speed, since) {
+      var from = at, edge = null, off = 0, SLOW = Math.log(0.998), SPRING = 0.0109;
+      function turn(end, now) { edge = end; off = from < 0 || from > far ? from - end : 0; from = null; since = now; }
+      if (from < 0 || from > far) turn(from < 0 ? 0 : far, since);
+      // Browsers call a little early or late, and it would show. This keeps an even pace.
+      var last = 0, clock = 0, pace = 0;
+      function even(now) {
+        var gap = now - last;
+        if (last) pace = pace ? pace + (Math.min(gap, pace * 1.5) - pace) * 0.1 : gap;
+        last = now;
+        clock += pace;
+        clock = Math.abs(now - clock) > pace * 0.8 ? now : clock + (now - clock) * 0.1;
+        return clock;
+      }
+      function step(now) {
+        now = even(now);
+        var t = Math.max(0, now - since), x;
+        if (from !== null) {
+          var left = Math.exp(SLOW * t);
+          x = from + speed * (left - 1) / SLOW;
+          if (x < 0 || x > far) {
+            // Exactly when it got to the end, and how fast it was going.
+            var end = x < 0 ? 0 : far;
+            left = 1 + (end - from) * SLOW / speed;
+            turn(end, since + Math.log(left) / SLOW);
+            speed = Math.max(-4, Math.min(4, speed * left));      // or it'd spring too far
+            t = Math.max(0, now - since);
+          } else if (Math.abs(speed * left) < 0.01) return follow();
+        }
+        if (from === null) {
+          x = edge + (off + (speed + SPRING * off) * t) * Math.exp(-SPRING * t);
+          if (t > 100 && Math.abs(x - edge) < 0.3) { lead(edge); return follow(); }
+        }
+        lead(x);
+        frame = requestAnimationFrame(step);
+      }
+      frame = requestAnimationFrame(step);
+    }
 
     // A swipe across the covers moves them, and one up or down moves the page wherever it starts.
     window.addEventListener("touchstart", function (e) {
-      held = shelf.contains(e.target);
-      touch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-      if (held) still(); else if (lead === "shelf") go("page");
+      var gliding = frame > 0, t = e.touches[0];
       from = side.classList.contains("is-open") ? window.scrollY : null;
+      if (wide.matches || from !== null) return;
+      swipe = null;
+      if (gliding) hold();
+      if (shelf.contains(e.target) && e.touches.length === 1) swipe = { x: t.clientX, y: t.clientY, start: null, trail: [], caught: gliding };
+      else if (!moves.length) follow();
     }, { passive: true });
-    window.addEventListener("touchmove", function (e) {
-      if (!held || !touch) return;
-      var dx = Math.abs(e.touches[0].clientX - touch.x), dy = Math.abs(e.touches[0].clientY - touch.y);
-      if (dx + dy < 3) return;
-      go(dx > dy ? "shelf" : "page");
-      touch = null;
-    }, { passive: true });
+    shelf.addEventListener("touchmove", function (e) {
+      if (!swipe) return;
+      var t = e.touches[0], dx = Math.abs(t.clientX - swipe.x), dy = Math.abs(t.clientY - swipe.y);
+      if (swipe.start === null) {
+        if (dx + dy < 3) return;
+        if (dx <= dy) { swipe = null; if (!moves.length) follow(); return; }
+        setOut();
+        swipe.start = past(at, pull);
+        swipe.x = t.clientX;
+      }
+      if (e.cancelable) e.preventDefault();      // the page doesn't drift up or down meanwhile
+      swipe.trail.push([e.timeStamp, t.clientX]);
+      swipe.to = past(swipe.start + swipe.x - t.clientX, give);
+      if (!frame) frame = requestAnimationFrame(function () { frame = 0; if (swipe) lead(swipe.to); });
+    }, { passive: false });
     ["touchend", "touchcancel"].forEach(function (type) {
-      window.addEventListener(type, function () {
-        held = false;
-        if (!lead) go("page"); else if (lead === "shelf") settle();
-      }, { passive: true });
+      shelf.addEventListener(type, function (e) {
+        var was = swipe;
+        swipe = null;
+        if (!was) return;
+        if (was.start === null) {
+          // Touching it as it glides stops it, and doesn't open a book.
+          if (was.caught && e.cancelable) e.preventDefault();
+          if (!moves.length) follow();
+          return;
+        }
+        cancelAnimationFrame(frame);
+        lead(was.to);
+        // As fast as the finger went at the end, unless it had stopped.
+        var trail = was.trail.filter(function (p) { return e.timeStamp - p[0] < 100; }), a = trail[0], b = trail[trail.length - 1];
+        var speed = a && e.timeStamp - b[0] < 50 ? (a[1] - b[1]) / Math.max(8, b[0] - a[0]) : 0;
+        glide(Math.max(-8, Math.min(8, speed)), e.timeStamp);
+      }, { passive: false });
     });
+
+    // The same with a trackpad, in a small window.
+    shelf.addEventListener("wheel", function (e) {
+      if (wide.matches || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      if (moves.length || !rest) setOut();
+      lead(Math.max(0, Math.min(far, at + e.deltaX)));
+      clearTimeout(rest);
+      rest = setTimeout(function () { rest = 0; follow(); }, 150);
+    }, { passive: false });
     window.addEventListener("wheel", function (e) {
-      var who = shelf.contains(e.target) && Math.abs(e.deltaX) > Math.abs(e.deltaY) ? "shelf" : "page";
-      if (lead && who !== lead) go(who);
       if (from === null && side.classList.contains("is-open")) from = window.scrollY;
+      if (rest && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { rest = 0; follow(); }
     }, { passive: true });
-    window.addEventListener("keydown", function () { if (lead === "shelf") go("page"); });
+    window.addEventListener("keydown", function () { if (frame) follow(); });
+
+    window.addEventListener("scroll", function () {
+      // Older browsers, without scroll timelines.
+      if (!window.ScrollTimeline && !swipe && !frame && !rest && pairs && pairs.length) place(match(window.scrollY, 0));
+      // Scrolling on from an open book puts it back on the shelf.
+      if (from !== null && !wide.matches && Math.abs(window.scrollY - from) > 20) { away = true; show(); }
+    }, { passive: true });
 
     var away = false;      // the open book is back on the shelf
     var from = null;       // where you began to scroll from it
@@ -288,15 +417,17 @@
 
     function show() {
       var row = !away && tbody.querySelector(".xrow.is-open[data-cover]");
-      still();
-      from = pairs = null;
+      renew();
+      swipe = from = null;
       side.classList.toggle("is-open", !!row);
       front.textContent = "";
       what.textContent = row ? row.dataset.title + " by " + row.dataset.author : many();
-      if (!row) return go("page");
-      front.append(large(row));
+      if (!row) return follow();
+      front.append(large(row)());
+      if (wide.matches) return;
       // Close it, and the shelf is where the book stands.
-      shelf.scrollLeft = row.spot.offsetLeft - (shelf.clientWidth - row.spot.offsetWidth) / 2;
+      far = reach();
+      place(Math.max(0, Math.min(far, row.spot.offsetLeft - (shelf.clientWidth - row.spot.offsetWidth) / 2)));
     }
 
     front.addEventListener("click", function () {
@@ -312,13 +443,12 @@
     }
     arrange();
     wide.addEventListener("change", function () { away = false; refit(); });
-    // Not every time a phone's toolbar comes and goes.
-    var room = "";
     window.addEventListener("resize", function () {
-      var now = root.clientWidth + " " + root.clientHeight;
       if (lines() !== count) refit();
-      else if (now !== room && lead) { pairs = null; go(lead); }
-      room = now;
+      else if (count && resized()) {
+        clearTimeout(rest);
+        rest = setTimeout(function () { rest = 0; if (!swipe && !frame) { renew(); follow(); } }, 200);
+      }
     });
 
     new MutationObserver(function (list) {
