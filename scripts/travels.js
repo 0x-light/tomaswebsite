@@ -53,8 +53,6 @@
   var fill = 0;        // then, how much of the country has filled in
   var hover = null;
   var dirty = false, last = 0;
-  var spin = null;                       // the turn as the page opens
-  var born = 0, age = Fill.on ? 0 : Fill.ALL;      // when it was first drawn, and how long ago that is
 
   // ── Data ──
 
@@ -151,12 +149,10 @@
     var under = proj === globe && Globe.seenFrom(world, cam.lon);
     raster.begin(g);
     function ink(id, n, x, y) {
-      var lv = level[id], k = age < Fill.ALL ? Fill.at(age, x / size.w, Fill.noise(n % nx, Math.floor(n / nx))) : 1;
-      if (!k) return;
+      var lv = level[id];
       if (lv === 3 && land && !(fill > 0 && Math.hypot(x - land.x, y - land.y) < spread)) lv = 2;
       if (lv === 0) raster.dots[n] = 0.16;
       else if (lv === 1) raster.dots[n] = 0.55;
-      else if (k < 0.7) raster.dots[n] = lv === 4 ? 0.38 : 1;      // a block starts as a dot
       else if (lv === 3) raster.solid[n] = 1;
       else raster.squares[n] = lv === 2 ? 1 : 0.38;
     }
@@ -437,14 +433,6 @@
     var dt = last ? Math.min(60, now - last) : 16, moving = false;
     var jump = still.matches, drift = idle && !over && !jump && view === "globe";
     if (drift) { aim.lon += DRIFT * dt; cam.lon += DRIFT * dt; }
-    if (!born) born = now;
-    if (age < Fill.ALL) { age = now - born; moving = true; }
-    if (spin) {
-      var turned = Math.min(1, (now - born) / 2600);
-      cam.lon = aim.lon - 230 * Math.pow(1 - turned, 4);
-      if (turned === 1) spin = null;
-      moving = true;
-    }
 
     if (glide) {
       if (jump || !Globe.coast(cam, glide, dt)) glide = null;
@@ -493,7 +481,7 @@
   }
 
   function look(to) {
-    spin = null; glide = null;
+    glide = null;
     aim = { lon: to.lon, lat: Math.max(-70, Math.min(70, to.lat)), zoom: to.zoom };
     var dLon = turn(cam.lon, aim.lon), dLat = aim.lat - cam.lat, far = Math.hypot(dLon, dLat);
     trip = {
@@ -578,7 +566,7 @@
     drag.x = e.clientX; drag.y = e.clientY;
     if (view === "map" || drag.moved < 4) return;
     var per = 1 / (globe.frame().r * RAD);
-    spin = null; glide = null; hover = null; idle = false; trip = null;
+    glide = null; hover = null; idle = false; trip = null;
     canvas.style.cursor = "grabbing";
     cam.lon -= dx * per; cam.lat = Math.max(-80, Math.min(80, cam.lat + dy * per));
     aim.lon = cam.lon; aim.lat = cam.lat; aim.zoom = cam.zoom;
@@ -724,7 +712,7 @@
       resize();
       var opened = document.querySelector(".xrow.is-open");
       if (opened) select(byRow(opened));
-      else { idle = true; spin = Fill.on || null; }
+      else idle = true;
     })
     // Without the data there's nothing to draw. The table says it all anyway.
     .catch(function () { box.hidden = true; });

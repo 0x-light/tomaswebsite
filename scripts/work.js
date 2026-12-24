@@ -15,7 +15,7 @@
   // screens it's as tall as fills the height the picture gets on every page.
   var WIDE = 2, TALL = 10, WEEKS = Math.ceil(DAYS.length / 7), W = WEEKS * (WIDE + 1) - 1, H = 7 * (TALL + 1) - 1;
   var cell = 0, across = 0, down = 0;      // a cell, and from one day to the next, in device pixels
-  var from = 0, due = false, near = -1;
+  var due = false, near = -1;
 
   // Cells are a whole number of device pixels, so they stay crisp. What that
   // leaves over goes between the days, so the picture still fills its column.
@@ -38,9 +38,8 @@
     requestAnimationFrame(draw);
   }
 
-  function draw(t) {
+  function draw() {
     due = false;
-    if (!from) from = t;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = getComputedStyle(box).color;
     DAYS.forEach(function (tokens, n) {
@@ -50,14 +49,11 @@
         return;
       }
       var full = tokens ? 0.28 + 0.72 * Math.sqrt(tokens / MOST) : 0.14;
+      var side = Math.min(cell - 1, Math.max(1, Math.round(full * cell))), edge = (cell - side) >> 1;
       for (var j = 0; j < TALL; j++) for (var i = 0; i < WIDE; i++) {
-        var k = Fill.at(t - from, (week * 3 + i) / W, Fill.noise(week * 3 + i, n % 7 * 11 + j));
-        if (!k) continue;
-        var side = Math.min(cell - 1, Math.max(1, Math.round(full * k * cell))), edge = (cell - side) >> 1;
         ctx.fillRect(x + i * cell + edge, y + j * cell + edge, side, side);
       }
     });
-    if (Fill.on && t - from < Fill.ALL) wake();
   }
 
   function many(tokens) {

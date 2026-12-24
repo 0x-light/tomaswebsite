@@ -67,11 +67,8 @@
     it.canvas.className = "cover";
     it.canvas.style.width = box[0] * tall / 120 + "px";
     it.canvas.style.height = box[1] * tall / 120 + "px";
-    it.canvas.ready = new Promise(function (done) {
-      it.img.onload = function () { paint(it); done(); };
-      it.img.onerror = done;
-    });
-    it.canvas.load = function () { if (!it.img.src) it.img.src = "/public/covers/" + row.dataset.slug + fit[1] + ".png?v=" + ENGRAVING + "-" + id; };
+    it.img.onload = function () { paint(it); };
+    it.canvas.load = function () { it.img.src = "/public/covers/" + row.dataset.slug + fit[1] + ".png?v=" + ENGRAVING + "-" + id; };
     if (!later) it.canvas.load();
     art.push(it);
     return it.canvas;
@@ -149,32 +146,15 @@
       row.scrollIntoView({ block: "nearest" });
     }
 
-    // They all fill in together once the ones you can see are here, or most of them.
-    function unveil() {
-      var seen = shelf.getBoundingClientRect(), covers = [].filter.call(shelf.querySelectorAll(".cover"), function (c) {
-        var r = c.getBoundingClientRect();
-        return r.top < Math.min(window.innerHeight, seen.bottom) && r.bottom > 0 && r.left < seen.right && r.right > seen.left;
-      });
-      covers.forEach(function (c) { c.load(); });
-      Fill.uncover(shelf.parentNode, shelf, Promise.race([
-        Promise.all(covers.map(function (c) { return c.ready; })),
-        new Promise(function (late) { setTimeout(late, 1200); })
-      ]));
-    }
-
-    var shown = null;      // the open book
     function show() {
       var row = tbody.querySelector(".xrow.is-open"), id = row && picks[row.dataset.slug];
       side.classList.toggle("is-open", !!id);
       front.textContent = "";
       what.textContent = id ? row.dataset.title + " by " + row.dataset.author : many();
-      if (!id) { shown = null; return; }
+      if (!id) return;
       var tall = wide.matches ? 480 : shelf.clientHeight >= 240 ? 240 : 120;
       row.big = row.big || {};
-      var big = row.big[tall] = row.big[tall] || cover(row, id, tall);
-      front.append(big);
-      if (shown !== row) Fill.uncover(front, big, big.ready, 2);
-      shown = row;
+      front.append(row.big[tall] = row.big[tall] || cover(row, id, tall));
       // Close it, and the shelf is where the book stands.
       shelf.scrollLeft = row.spot.offsetLeft - (shelf.clientWidth - row.spot.offsetWidth) / 2;
     }
@@ -202,7 +182,6 @@
     new MutationObserver(function () { colours(); art.forEach(paint); })
       .observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     show();
-    if (!shown) unveil();
   }
 
   fetch("/data/covers.json")

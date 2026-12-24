@@ -172,9 +172,6 @@ h1, h2 { font: inherit; }
   border-bottom: 1px solid color-mix(in srgb, var(--text) 12%, var(--bg));      /* fainter than a table's: it runs edge to edge */
 }
 .covers, .world { position: sticky; top: var(--bar); z-index: 1; }
-.arms, .covers__art, .covers__front { position: relative; }
-.sheet { position: absolute; pointer-events: none; }      /* fill.js cuts the picture out of it */
-.switch { position: fixed; right: var(--edge); bottom: calc(var(--lh) + env(safe-area-inset-bottom)); z-index: 3; }      /* temporary, see fill.js */
 .tokens__art, .covers__art, .world__canvas { height: var(--art); margin-bottom: calc(var(--lh) / 2); }
 
 /* Sticky things cover the top of the page, so rows scroll to below them. */
