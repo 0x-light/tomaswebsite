@@ -471,6 +471,7 @@
       what.textContent = many();
       renew();
       count = lines();
+      level();
       if (!count) shelf.replaceChildren.apply(shelf, shown.map(function (r) { return r.spot; }));
       else {
         var parts = [], long = [];
@@ -494,7 +495,11 @@
     var pairs = null;               // the same place in both, [page, shelf], from start to end
     var bend = { from: 0, by: 0 };  // how far apart they were when one set off, and where
     var at = 0, far = 0;            // how far along the shelf is, and can go
+    var line = window.ScrollTimeline && new ScrollTimeline({ source: root, axis: "block" });
     var moves = [];                 // the covers', while they follow the page
+    var made = 0;                   // how far the page could go when they were made
+    var last = 0, touched = false;  // when the page last moved, and whether a finger's on it
+    var quiet = 0, anew = false;    // what's left for when it rests
     var swipe = null, frame = 0, rest = 0;
 
     var full = document.createElement("div"), tall = 0, across = 0;
@@ -503,7 +508,7 @@
 
     function resized() {
       var was = across + " " + tall;
-      if (root.clientWidth !== across) { across = root.clientWidth; tall = 0; }
+      if (root.clientWidth !== across) { across = root.clientWidth; tall = low = 0; }
       tall = Math.max(tall, full.offsetHeight, window.innerHeight);
       return was !== across + " " + tall;
     }
@@ -514,6 +519,7 @@
 
     function survey() {
       resized();
+      level();
       var t = tbody.getBoundingClientRect(), n = shown.length, k = Math.min(12, n - 1);
       var deep = t.bottom + window.scrollY - tall;
       far = reach();
@@ -562,6 +568,9 @@
       frame = 0;
       if (!moves.length) return;
       place(match(window.scrollY, 0));
+      drop();
+    }
+    function drop() {
       moves.forEach(function (m) { m.cancel(); });
       moves = [];
     }
@@ -569,26 +578,65 @@
     function renew() { hold(); pairs = null; }
 
     function follow(jump) {
-      hold();
+      cancelAnimationFrame(frame);
+      frame = 0;
       clearTimeout(rest);
       rest = 0;
-      if (wide.matches || side.classList.contains("is-open")) return;
-      if (!pairs) survey();
-      if (!pairs.length) return place(Math.max(0, Math.min(far, at)));
-      var here = window.scrollY, deep = pairs[pairs.length - 1][0];
+      if (wide.matches || side.classList.contains("is-open")) return hold();
+      if (moves.length) at = match(window.scrollY, 0);
+      if (!pairs || anew) survey();
+      anew = false;
+      if (!pairs.length) { drop(); return place(Math.max(0, Math.min(far, at))); }
+      var here = window.scrollY;
       bend = { from: 0, by: 0 };
       if (!jump) setOff(0, here, at);
       place(match(here, 0));
-      if (!window.ScrollTimeline) return;
+      slide();
+    }
+
+    var ios = window.CSS && CSS.supports("-webkit-touch-callout", "none");
+    var foot = document.createElement("div"), low = 0, more = 0;
+    document.body.append(foot);
+    function level() {
+      var high = window.innerHeight, was = more;
+      if (!low || high < low || high > low + 200) low = high;      // any more than that isn't a toolbar
+      more = ios && count ? high - low : 0;
+      if (more === was) return;
+      foot.style.height = more + "px";
+      way();      // reading it makes it so now, before the covers are next placed
+    }
+    function way() { return root.scrollHeight - window.innerHeight; }
+
+    function slide() {
+      if (!line) return;
+      made = way();
+      var old = moves, deep = pairs[pairs.length - 1][0], here = bend.from;
       var stops = pairs.map(function (p) { return p[0]; });
       if (bend.by) for (var y = here - 400; y <= here + 400; y += 50) if (y > 0 && y < deep) stops.push(y);
       var frames = stops.sort(function (a, b) { return a - b; }).map(function (y) {
         return { offset: y / deep, transform: "translate3d(" + -match(y, 0) + "px,0,0)" };
       });
       moves = Array.from(shelf.children).map(function (el) {
-        return el.animate(frames, { fill: "both", rangeStart: "0px", rangeEnd: deep + "px", timeline: new ScrollTimeline({ source: root, axis: "block" }) });
+        return el.animate(frames, { fill: "both", rangeStart: "0px", rangeEnd: deep + "px", timeline: line });
       });
+      old.forEach(function (m) { m.cancel(); });
     }
+
+    function refresh() {
+      function again() {
+        if (!touched && !swipe && !frame && !rest && (anew || moves.length && made !== way())) follow();
+      }
+      level();
+      clearTimeout(quiet);
+      if (performance.now() - last > 150) again(); else quiet = setTimeout(again, 150);
+    }
+    ["touchstart", "touchend", "touchcancel"].forEach(function (type) {
+      window.addEventListener(type, function (e) {
+        touched = e.touches.length > 0;
+        if (!touched) { last = performance.now(); refresh(); }
+      }, { passive: true });
+    });
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", refresh);
 
     function lead(x) {
       place(x);
@@ -701,7 +749,9 @@
     window.addEventListener("keydown", function () { if (frame) follow(); });
 
     window.addEventListener("scroll", function () {
-      if (!window.ScrollTimeline && !swipe && !frame && !rest && pairs && pairs.length) place(match(window.scrollY, 0));
+      last = performance.now();
+      refresh();
+      if (!line && !swipe && !frame && !rest && pairs && pairs.length) place(match(window.scrollY, 0));
       if (from !== null && !wide.matches && Math.abs(window.scrollY - from) > 20) { away = true; show(); }
     }, { passive: true });
 
@@ -745,11 +795,9 @@
     arrange();
     wide.addEventListener("change", function () { away = false; refit(); });
     window.addEventListener("resize", function () {
-      if (lines() !== count) refit();
-      else if (count && resized()) {
-        clearTimeout(rest);
-        rest = setTimeout(function () { rest = 0; if (!swipe && !frame) { renew(); follow(); } }, 200);
-      }
+      if (lines() !== count) return refit();
+      if (count && resized()) anew = true;
+      refresh();
     });
 
     new MutationObserver(function (list) {
