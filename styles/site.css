@@ -460,7 +460,7 @@ kbd {
   scrollbar-width: none;
 }
 .covers__shelf::-webkit-scrollbar { display: none; }
-.covers__row { display: flex; gap: 8px; width: max-content; padding: 0 var(--edge); }
+.covers__row { display: flex; gap: 8px; width: max-content; padding: 0 var(--edge); will-change: transform; }      /* it moves along with the table */
 .covers__front { display: none; place-content: center; cursor: pointer; }
 .covers.is-open .covers__front { display: grid; }
 .covers__what { height: var(--lh); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
