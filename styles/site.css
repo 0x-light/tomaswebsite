@@ -171,7 +171,7 @@ h1, h2 { font: inherit; }
   background: var(--bg);
   border-bottom: 1px solid color-mix(in srgb, var(--text) 12%, var(--bg));      /* fainter than a table's: it runs edge to edge */
 }
-.covers, .world { position: sticky; top: var(--bar); z-index: 1; }
+.covers, .world { position: sticky; top: var(--bar); z-index: 1; box-shadow: 0 -1px var(--bg); }      /* or rows show through a hairline under the bar */
 .tokens__art, .covers__art, .world__canvas { height: var(--art); margin-bottom: calc(var(--lh) / 2); }
 
 /* Sticky things cover the top of the page, so rows scroll to below them. */

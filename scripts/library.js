@@ -1,7 +1,7 @@
 // Covers for /library, engraved in one colour by scripts/engrave.py or the cover
-// picker (scripts/cover-picker.html). They stand on a shelf, the one I'm reading first,
-// then favourites, with the icons they have in the table: beside it on wide screens,
-// and above it on small ones, in rows you swipe along. Opening a book puts its cover
+// picker (scripts/cover-picker.html). They stand on a shelf in the table's order, with
+// the icons they have there: beside it on wide screens, and above it on small ones, in
+// rows you swipe along, where the two scroll together. Opening a book puts its cover
 // there, large, and kept in view.
 
 (function () {
@@ -111,11 +111,10 @@
       return n + (n === 1 ? " book" : " books");
     }
 
-    // The one I'm reading, then favourites, then the table's order and filter.
+    // In the table's order, and only the ones it shows.
+    var shown = [];
     function arrange() {
-      var shown = rows.filter(function (r) { return !r.hidden; }).sort(function (a, b) {
-        return ("reading" in b.dataset) - ("reading" in a.dataset) || ("favourite" in b.dataset) - ("favourite" in a.dataset) || a.rowIndex - b.rowIndex;
-      });
+      shown = rows.filter(function (r) { return !r.hidden; }).sort(function (a, b) { return a.rowIndex - b.rowIndex; });
       what.textContent = many();
       count = lines();
       if (!count) shelf.replaceChildren.apply(shelf, shown.map(function (r) { return r.spot; }));
@@ -134,9 +133,83 @@
         });
         shelf.replaceChildren.apply(shelf, parts);
       }
-      shelf.scrollLeft = 0;
+      shelf.scrollLeft = slip = 0;
+      marks = null;
+      follow("page");
       watch();
     }
+
+    // ── Scrolling together ──
+    // On small screens the shelf and the table show the same books: whichever you move
+    // leads, and the other follows. Both start and end together, and in between they
+    // line up every dozen books, as rows and covers aren't all the same size.
+
+    var marks = null;      // how far along the table and the shelf those books are, from 0 to 1
+    var lead = "page", touch = null, slip = 0, start = 0;
+
+    function survey() {
+      var t = tbody.getBoundingClientRect(), left = shelf.getBoundingClientRect().left - shelf.scrollLeft;
+      marks = [[0, 0]];
+      for (var i = 12; i < shown.length - 6; i += 12) {
+        marks.push([(shown[i].getBoundingClientRect().top - t.top) / t.height, (shown[i].spot.getBoundingClientRect().left - left) / shelf.scrollWidth]);
+      }
+      marks.push([1, 1]);
+    }
+
+    // From one to the other: 0 is the table, 1 the shelf.
+    function match(at, from) {
+      var i = 1;
+      at = Math.max(0, Math.min(1, at));
+      while (i < marks.length - 1 && marks[i][from] < at) i++;
+      var a = marks[i - 1], b = marks[i], to = 1 - from;
+      return a[to] + (b[to] - a[to]) * (at - a[from]) / (b[from] - a[from] || 1);
+    }
+
+    // How far the page scrolls until the table's end is in view, and the shelf until its own.
+    function pageEnd() { return tbody.getBoundingClientRect().bottom + window.scrollY - document.documentElement.clientHeight; }
+    function shelfEnd() { return shelf.scrollWidth - shelf.clientWidth; }
+
+    // Where the one that follows should be.
+    function target(who) {
+      if (wide.matches || side.classList.contains("is-open") || pageEnd() < 1 || shelfEnd() < 1) return null;
+      if (!marks) survey();
+      return who === "page" ? match(window.scrollY / pageEnd(), 0) * shelfEnd() : match(shelf.scrollLeft / shelfEnd(), 1) * pageEnd();
+    }
+
+    function follow(who) {
+      var to = target(who);
+      if (to === null) return;
+      // If they were apart, they close in on each other instead of jumping.
+      to += slip * Math.max(0, 1 - Math.abs((who === "page" ? window.scrollY : shelf.scrollLeft) - start) / 300);
+      if (who === "page") shelf.scrollLeft = to; else window.scrollTo(0, to);
+    }
+
+    function take(who) {
+      var to = target(who);
+      lead = who;
+      start = who === "page" ? window.scrollY : shelf.scrollLeft;
+      slip = to === null ? 0 : (who === "page" ? shelf.scrollLeft : window.scrollY) - to;
+    }
+
+    window.addEventListener("scroll", function () { if (lead === "page") follow("page"); }, { passive: true });
+    shelf.addEventListener("scroll", function () { if (lead === "shelf") follow("shelf"); }, { passive: true });
+
+    // A swipe across the covers moves them, and one up or down moves the page wherever it starts.
+    window.addEventListener("touchstart", function (e) {
+      touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, shelf: shelf.contains(e.target) };
+    }, { passive: true });
+    window.addEventListener("touchmove", function (e) {
+      if (!touch) return;
+      var dx = Math.abs(e.touches[0].clientX - touch.x), dy = Math.abs(e.touches[0].clientY - touch.y);
+      if (dx + dy < 3) return;
+      take(touch.shelf && dx > dy ? "shelf" : "page");
+      touch = null;
+    }, { passive: true });
+    window.addEventListener("wheel", function (e) {
+      var who = shelf.contains(e.target) && Math.abs(e.deltaX) > Math.abs(e.deltaY) ? "shelf" : "page";
+      if (who !== lead) take(who);
+    }, { passive: true });
+    window.addEventListener("keydown", function () { if (lead !== "page") take("page"); });
 
     function open(row) {
       var btn = row.querySelector(".xrow__toggle");
@@ -151,11 +224,13 @@
       side.classList.toggle("is-open", !!id);
       front.textContent = "";
       what.textContent = id ? row.dataset.title + " by " + row.dataset.author : many();
+      marks = null;
       if (!id) return;
       var tall = wide.matches ? 480 : shelf.clientHeight >= 240 ? 240 : 120;
       row.big = row.big || {};
       front.append(row.big[tall] = row.big[tall] || cover(row, id, tall));
       // Close it, and the shelf is where the book stands.
+      lead = "";
       shelf.scrollLeft = row.spot.offsetLeft - (shelf.clientWidth - row.spot.offsetWidth) / 2;
     }
 
@@ -172,7 +247,10 @@
     }
     arrange();
     wide.addEventListener("change", refit);
-    window.addEventListener("resize", function () { if (lines() !== count) refit(); });
+    window.addEventListener("resize", function () {
+      marks = null;
+      if (lines() !== count) refit();
+    });
 
     new MutationObserver(function (list) {
       var moved = list.some(function (m) { return m.type === "childList" ? m.target === tbody : m.target.classList.contains("xrow"); });
