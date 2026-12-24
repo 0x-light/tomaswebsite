@@ -236,30 +236,6 @@
     });
   }
 
-  // ── Lisbon time and weather ──
-
-  function lisbonTime() {
-    var p = {};
-    new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", hour: "2-digit", minute: "2-digit", hour12: false })
-      .formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value; });
-    return { hour: p.hour === "24" ? "00" : p.hour, minute: p.minute };
-  }
-
-  function tick() {
-    var t = lisbonTime();
-    $$(".js-time").forEach(function (el) { el.textContent = t.hour + ":" + t.minute; });
-  }
-
-  function fetchWeather() {
-    if (!$(".js-temp")) return;
-    fetch("https://api.open-meteo.com/v1/forecast?latitude=38.7167&longitude=-9.1333&current=temperature_2m&timezone=Europe/Lisbon")
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (d) {
-        $$(".js-temp").forEach(function (el) { el.textContent = " · " + Math.round(d.current.temperature_2m) + "°C"; });
-      })
-      .catch(function () { setTimeout(fetchWeather, 20000); });
-  }
-
   // ── Copy email ──
 
   var copy = $(".js-copy");
@@ -334,7 +310,4 @@
 
   setTheme(initialTheme());
   openFromHash();
-  tick();
-  fetchWeather();
-  setInterval(tick, 30000);
 })();

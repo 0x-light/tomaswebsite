@@ -11,7 +11,6 @@ behaviour in scripts/site.js; run this after changing them too, so browsers
 fetch them again. The writing/ pages are not generated.
 """
 
-import base64
 import hashlib
 import html
 import json
@@ -726,19 +725,6 @@ TRAVELS_BODY = (
 NAV = [("about", "About", "/"), ("work", "Work", "/work"), ("library", "Library", "/library"), ("travels", "Travels", "/travels"), ("contact", "Contact", "/contact")]
 
 
-def mask(name):
-    """A picture in the page itself, so it's there from the first moment."""
-    return "url(data:image/png;base64," + base64.b64encode((ROOT / f"public/{name}.png").read_bytes()).decode() + ")"
-
-
-# The wolf cross from Foss, for Thor, and the Palmeirim arms. See cross.py and crest.py.
-LOGO = (
-    '<a class="logo" href="/" aria-label="Home">'
-    f'<span class="logo__cross" style="--art:{mask("cross-small")}"></span>'
-    f'<span class="logo__crest" style="--art:{mask("crest-small")}"></span></a>'
-)
-
-
 def page(path, title, description, current, main, scripts=(), kind=""):
     current_attr = ' aria-current="page"'
     nav = "".join(
@@ -769,7 +755,7 @@ def page(path, title, description, current, main, scripts=(), kind=""):
 </head>
 <body>
   <header class="bar">
-    <nav class="nav" aria-label="Pages">{LOGO}{nav}</nav>
+    <nav class="nav" aria-label="Pages">{nav}</nav>
   </header>
 
   <main class="page{kind and " page--" + kind}">
@@ -794,9 +780,6 @@ def intro(name, badge, paragraphs):
     return f'<section class="intro"><h1><span>{name}</span>{tag}</h1>{ps}</section>'
 
 
-CLOCK = '<span>Lisbon</span> <span><span class="js-time">--:--</span><span class="js-temp"></span></span>'
-
-
 # The icon from skiv.com's logo, in the colour of the text.
 SKIV = (
     '<svg class="skiv" viewBox="0 0 138 118" fill="none" stroke="currentColor" stroke-width="12" aria-hidden="true">'
@@ -805,29 +788,17 @@ SKIV = (
 
 
 def about_body():
-    author = next(b[2] for b in BOOKS if b[0] == READING_NOW)
-    cover = slug(READING_NOW)
-    pick = json.loads((ROOT / "data/covers.json").read_text())[cover]
-    w, h = struct.unpack(">II", (ROOT / f"public/covers/{cover}.png").read_bytes()[16:24])
-    book = (
-        f'<a class="book js-book" href="/library#{cover}" data-cover="/public/covers/{cover}.png?v={pick}">'
-        f'<canvas class="book__cover" style="--ratio:{w / h:.3f}" aria-hidden="true"></canvas>{e(READING_NOW)}</a>'
-    )
     arms = ""
     for name in ("cross", "crest"):
         aw, ah = struct.unpack(">II", (ROOT / f"public/{name}.png").read_bytes()[16:24])
         arms += f'<canvas style="--ratio:{aw / ah:.4f}" data-fine="{asset(f"/public/{name}.png")}" data-medium="{asset(f"/public/{name}-medium.png")}"></canvas>'
-    text = f'<section class="intro"><h1>I’m Tomás Thor Palmeirim.</h1> ' + "".join(f"<p>{p}</p>" for p in [
-        f'I work on product at <a class="book" href="https://skiv.com" target="_blank" rel="noopener noreferrer">{SKIV}Skiv</a>.',
-        f"I’m currently reading {book} by {e(author)}.",
-        f'<a href="mailto:{EMAIL}">Write to me</a> or <a href="https://x.com/0x_light" target="_blank" rel="noopener noreferrer">follow me on X</a>.',
+    text = f'<section class="intro"><h1 class="sr-only">Tomás Thor Palmeirim</h1>' + "".join(f"<p>{p}</p>" for p in [
+        f'My name is Tomás Thor Palmeirim, <span class="whole">and I work at <a href="https://skiv.com" target="_blank" rel="noopener noreferrer">{SKIV}Skiv</a>.</span>',
+        f'Say hello by <a href="mailto:{EMAIL}">email</a> or on <a href="https://x.com/0x_light" target="_blank" rel="noopener noreferrer">X</a>.',
     ]) + "</section>"
     return (
-        text + '<div class="about__side js-side">'
-        '<canvas class="daylight" role="img" aria-label="A globe showing where it is day and night now, with Lisbon marked."></canvas>'
-        f'<p class="daylight__label" hidden>{CLOCK}</p>'
-        f'<canvas class="cover about__cover" style="--ratio:{w / h:.3f}" aria-hidden="true" hidden></canvas>'
-        f'<div class="about__arms" aria-hidden="true" hidden>{arms}</div></div>'
+        text + '<div class="arms"><div class="arms__pair js-arms" role="img" '
+        f'aria-label="The wolf cross from Foss in Iceland, and the Palmeirim coat of arms.">{arms}</div></div>'
     )
 
 
@@ -871,8 +842,8 @@ RAVEN = (
 PAGES = {
     "index": page(
         "index", "Tomás Thor Palmeirim",
-        "Product at Skiv, in Lisbon. Projects, books, and how to get in touch.",
-        "about", about_body(), scripts=("/scripts/globe.js", "/scripts/about.js"), kind="about",
+        "Works at Skiv, in Lisbon. Projects, books, and how to get in touch.",
+        "about", about_body(), scripts=("/scripts/about.js",), kind="about",
     ),
     "work": page(
         "work", "Work · Tomás Thor Palmeirim", "Things Tomás Thor Palmeirim has worked on.",

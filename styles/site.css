@@ -146,20 +146,7 @@ h1, h2 { font: inherit; }
 
 @media (min-width: 800px) { .bar { position: static; } }
 
-.nav { --gap: 1ch; display: flex; flex-wrap: wrap; gap: calc(var(--lh) / 3) var(--gap); }
-
-/* Two pictures in the colour of the text. The arms have shades, and like every
-   engraving stay dark on light: the left half of their mask is for light text on a
-   dark page, the right half for the reverse. The colours' lightness picks one. */
-.logo { position: relative; display: flex; gap: 5px; margin-right: calc(var(--edge) - var(--gap));      /* as far from the menu as from the edge */
-  height: calc(var(--lh) + var(--pad-y) * 2); align-items: center; }
-.logo::before { content: ""; position: absolute; inset: -12px -0.5ch -12px -12px; }      /* easier to tap */
-.logo__cross { width: 12px; height: 18px; background: currentColor; -webkit-mask: var(--art) 0 0 / 100% 100%; mask: var(--art) 0 0 / 100% 100%; }
-.logo__crest { display: grid; width: 11px; height: 18px; }
-.logo__crest::before, .logo__crest::after { content: ""; grid-area: 1 / 1; -webkit-mask: var(--art) 0 0 / 200% 100%; mask: var(--art) 0 0 / 200% 100%; }
-.logo__crest::before { background: currentColor; background: oklch(from currentColor l c h / clamp(0, (l - 0.5) * 999, 1)); }
-.logo__crest::after { background: oklch(from currentColor l c h / clamp(0, (0.5 - l) * 999, 1)); -webkit-mask-position: 100% 0; mask-position: 100% 0; }
-.logo:focus-visible { background: var(--text); color: var(--bg); }
+.nav { display: flex; flex-wrap: wrap; gap: calc(var(--lh) / 3) 1ch; }
 
 /* ── Page ── */
 
@@ -177,7 +164,7 @@ h1, h2 { font: inherit; }
    stays in view while you read. */
 :is(.page--about, .page--work, .page--library, .page--travels, .page--contact) { display: flex; flex-direction: column; max-width: none; }
 :is(.page--about, .page--work, .page--library, .page--travels, .page--contact) > * { max-width: var(--measure); }
-.page > :is(.about__side, .tokens, .covers, .world, .raven) {
+.page > :is(.arms, .tokens, .covers, .world, .raven) {
   order: -1;
   max-width: none;
   margin: calc(var(--lh) * -1) calc(var(--edge) * -1) var(--lh);
@@ -186,7 +173,7 @@ h1, h2 { font: inherit; }
   border-bottom: 1px solid color-mix(in srgb, var(--text) 12%, var(--bg));      /* fainter than a table's: it runs edge to edge */
 }
 .covers, .world { position: sticky; top: var(--bar); z-index: 1; }
-.daylight, .tokens__art, .covers__art, .world__canvas { height: var(--art); margin-bottom: calc(var(--lh) / 2); }
+.tokens__art, .covers__art, .world__canvas { height: var(--art); margin-bottom: calc(var(--lh) / 2); }
 
 /* Sticky things cover the top of the page, so rows scroll to below them. */
 html:has(.covers, .world) { scroll-padding-top: calc(var(--art) + var(--bar) + var(--lh) * 3); }
@@ -199,10 +186,10 @@ html:has(.covers, .world) { scroll-padding-top: calc(var(--art) + var(--bar) + v
     grid-template-columns: minmax(0, var(--measure)) minmax(0, 1fr);
     gap: 0 4ch;
   }
-  .page > :is(.about__side, .tokens, .covers, .world, .raven) { order: 0; margin: 0; padding: 0; border: 0; }
-  .about__side, .tokens, .covers__front, .world, .raven { position: sticky; top: calc(var(--bar) + var(--lh)); align-self: start; }
+  .page > :is(.arms, .tokens, .covers, .world, .raven) { order: 0; margin: 0; padding: 0; border: 0; }
+  .arms, .tokens, .covers__front, .world, .raven { position: sticky; top: calc(var(--bar) + var(--lh)); align-self: start; }
   .covers { position: static; }
-  .daylight, .world__canvas { height: var(--globe); }
+  .world__canvas { height: var(--globe); }
   .tokens__art, .covers__art { height: auto; margin: 0; }
   html:has(.covers, .world) { scroll-padding-top: calc(var(--bar) + var(--lh)); }
 }
@@ -514,58 +501,28 @@ kbd {
 
 /* ── About ── */
 
-/* The first line is a sentence with the name in it, and runs on into the text. */
-.page--about h1, .page--about h1 + p { display: inline; text-transform: none; }
-.daylight {
-  display: block;
-  width: 100%;
-  cursor: grab;
-  touch-action: none;       /* a finger turns the globe, not the page */
-  user-select: none;
-  -webkit-user-select: none;
-}
-.daylight:active { cursor: grabbing; }
-.about__side { position: relative; }
-@media (max-width: 1099.98px) { .daylight { height: calc(var(--art) + var(--lh)); } }      /* no text under it, so it fills that line too */
-.daylight__label {
-  position: absolute;
-  top: 0;
-  left: 0;
-  white-space: nowrap;
-  pointer-events: none;     /* so you can still drag the globe from here */
-}
-.daylight__label > span { display: block; width: fit-content; padding: var(--pad-y) var(--pad-x); background: var(--bg); box-shadow: 0 0 0 2px var(--bg); }
-.daylight__label > span:first-child { position: relative; background: var(--text); color: var(--bg); }
+.page--about p { text-wrap: pretty; }      /* no word alone on the last line */
+.whole { display: inline-block; }      /* words that move to a new line together if they don't fit on this one */
+.skiv { width: 13px; height: 11px; margin: 3px 0.5ch 0 0; vertical-align: top; }      /* as tall as a capital */
 
-.book { white-space: nowrap; }
-.skiv { width: 19px; height: 16px; margin: 1px 1ch 1px 0; vertical-align: top; }
-.book__cover {
-  width: calc(var(--lh) * var(--ratio));
-  height: var(--lh);
-  margin-right: 1ch;
-  vertical-align: top;
-  outline: 1px solid currentColor;
-}
-/* In place of the globe: the cover of the book, or what's in the logo. */
-.about__cover, .about__arms {
-  display: block;
+/* The height is one the engravings divide into, so every dot is whole. */
+.arms__pair {
   --tall: 240px;
-  --spare: calc((var(--art) + var(--lh) - var(--tall)) / 2);
+  --spare: calc((var(--art) + var(--lh) - var(--tall)) / 2);      /* no text under it, so it fills that line too */
+  display: flex;
+  justify-content: center;
+  gap: calc(var(--tall) / 16);
   height: var(--tall);
-  margin: var(--spare) auto calc(var(--spare) + var(--lh) / 2);
-  animation: engrave 0.4s steps(24);
+  margin: var(--spare) 0 calc(var(--spare) + var(--lh) / 2);
 }
-.about__arms { display: flex; justify-content: center; gap: calc(var(--tall) / 16); }
-.about__cover, .about__arms canvas { width: calc(var(--tall) * var(--ratio)); height: var(--tall); image-rendering: pixelated; }
-@media (max-height: 499.98px) { .about__cover, .about__arms { --tall: 120px; } }
-@media (prefers-reduced-motion: reduce) { .about__cover, .about__arms { animation: none; } }
+.arms__pair.is-ready { animation: engrave 0.4s steps(24); }
+.arms__pair canvas { width: calc(var(--tall) * var(--ratio)); height: var(--tall); image-rendering: pixelated; }
+@media (max-height: 499.98px) { .arms__pair { --tall: 120px; } }
+@media (prefers-reduced-motion: reduce) { .arms__pair.is-ready { animation: none; } }
 
-@media (min-width: 1100px) {
-  .about__side { position: sticky; }
-  .daylight { margin: 0; }
-  .about__cover, .about__arms { --tall: 480px; margin: max(0px, (var(--globe) - var(--tall)) / 2) auto 0; }
-}
-@media (min-width: 1100px) and (max-width: 1239.98px) { .about__arms { --tall: 360px; } }      /* no room for both any larger */
+@media (min-width: 1100px) { .arms__pair { --tall: 480px; justify-content: start; margin: 0; } }
+@media (min-width: 1100px) and (max-width: 1239.98px) { .arms__pair { --tall: 360px; } }
+@media (min-width: 1520px) and (min-height: 860px) { .arms__pair { --tall: 720px; } }
 
 /* ── Work ── */
 
@@ -736,8 +693,7 @@ kbd {
 }
 
 /* So the menu fits on one line. */
-@media (max-width: 372px) { .nav { --gap: 0.5ch; } }
-@media (max-width: 349px) { .logo { display: none; } }
+@media (max-width: 339px) { .nav { gap: calc(var(--lh) / 3) 0.5ch; } }
 
 @media (max-width: 520px) {
   .col-author { display: none; }

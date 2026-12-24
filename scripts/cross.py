@@ -7,9 +7,7 @@ Reads a photo of a silver one, downloads/cross.jpg, and writes public/cross.png,
 black ink on white paper, cut out along the edge. Its lines bend around the metal
 and thicken where it's dark. The edge is traced by hand, because the silver is as
 bright as the page behind it, and the foot, cut off in the photo, is drawn in.
-public/cross-small.png is for the logo in the top bar, a mask like the arms' one,
-but the same on every page. All are turned over from the photo, so the wolf's head
-is at the bottom. Then run build_site.py. Needs Pillow.
+Both are turned over from the photo, so the wolf's head is at the bottom. Then run build_site.py. Needs Pillow.
 """
 
 import site
@@ -17,16 +15,12 @@ import sys
 from pathlib import Path
 
 sys.path.append(site.getusersitepackages())
-from PIL import Image, ImageChops, ImageDraw, ImageFilter  # noqa: E402
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from crest import sheet  # noqa: E402
+from PIL import Image, ImageDraw, ImageFilter  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 CROP = (539, 238, 795, 726)      # the cross in the photo, with room for its foot
 TOP, FOOT = 7, 478      # where it starts and ends in there
 INK, WHITE, NONE = 0, 1, 2
-SMALL = (72, 108)      # six times the size it's shown at
 
 EDGE = """
 125,8 133,9 141,13 147,19 152,26 157,33 160,40 161,49 160,58 161,68 166,77 170,86 172,95 171,104 171,112 173,119
@@ -97,14 +91,6 @@ def study(photo, h):
     return k, w, big.resize((w, h), Image.BOX), photo.crop((0, TOP, photo.width, FOOT)).resize((w, h), Image.LANCZOS)
 
 
-def small(photo):
-    """Only light and dark metal, with everything a little thicker and wider than it is."""
-    _, _, shape, grey = study(photo, 480)
-    shape = shape.filter(ImageFilter.MaxFilter(9))
-    metal = grey.filter(ImageFilter.GaussianBlur(3)).point([round(255 * (0.15 + 0.85 * min(1, max(0, (v - 70) / 105)))) for v in range(256)])
-    return sheet([ImageChops.multiply(shape, metal).crop(shape.getbbox()).resize(SMALL, Image.BOX).transpose(Image.ROTATE_180)])
-
-
 def engrave(photo, h):
     k, w, shape, grey = study(photo, h)
     shape = shape.load()
@@ -150,4 +136,3 @@ if __name__ == "__main__":
         art = engrave(photo, tall)
         art.save(ROOT / f"public/{name}.png", bits=2, transparency=NONE, optimize=True)
         print(name, art.size)
-    small(photo).save(ROOT / "public/cross-small.png", bits=4, transparency=bytes(range(0, 256, 17)), optimize=True)
