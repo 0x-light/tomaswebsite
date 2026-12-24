@@ -1,5 +1,6 @@
 // Covers for /library, engraved in one colour by scripts/engrave.py or the cover
-// picker (scripts/cover-picker.html). They stand on a shelf in the table's order, with
+// picker (scripts/cover-picker.html). The shelf's come side by side in a few sheets
+// (scripts/build_sheets.py). They stand on a shelf in the table's order, with
 // the icons they have there: beside it on wide screens, and above it on small ones, in
 // rows you swipe along, where the two scroll together. Opening a book puts its cover
 // there, large, and kept in view; on small ones, until you scroll on.
@@ -12,9 +13,8 @@
   var shelf = side.querySelector(".covers__shelf"), front = side.querySelector(".covers__front"), what = side.querySelector(".covers__what");
   var wide = matchMedia("(min-width: 1100px)");
 
-  var ENGRAVING = 2;      // raise it when every cover is engraved anew, so browsers fetch them again
   var TALL = 120, GAP = 8;      // of the covers on the shelf
-  var ink, paper, art = [];     // every canvas on the page, with its picture
+  var ink, paper, art = [];     // every canvas on the page, with its picture and where it is in it
 
   function luma(rgb) {
     var v = rgb.match(/[\d.]+/g).map(Number);
@@ -29,38 +29,33 @@
 
   function paint(it) {
     var c = it.canvas, g = c.getContext("2d");
-    if (!it.img.naturalWidth) return;
-    c.width = it.img.naturalWidth; c.height = it.img.naturalHeight;     // also clears it
-    g.drawImage(it.img, 0, 0);
+    if (!it.img || !it.img.naturalWidth) return;
+    c.width = it.w; c.height = it.h;     // also clears it
+    g.drawImage(it.img, it.x, 0, it.w, it.h, 0, 0, it.w, it.h);
     g.globalCompositeOperation = "source-in";
     g.fillStyle = ink; g.fillRect(0, 0, c.width, c.height);
     g.globalCompositeOperation = "destination-over";
     g.fillStyle = paper; g.fillRect(0, 0, c.width, c.height);
-    c.style.width = c.width * it.dot + "px";
-    c.style.height = c.height * it.dot + "px";
+    c.style.width = it.w * it.dot + "px";
+    c.style.height = it.h * it.dot + "px";
   }
 
-  // The finest engraving whose dots are a whole number of this screen's pixels.
-  function size(tall) {
-    var real = tall * (window.devicePixelRatio || 1);
-    return [[480, ""], [240, "-medium"]].filter(function (s) { return real % s[0] === 0; }).concat([[120, "-small"]])[0];
-  }
+  // Whether dots of an engraving this fine are a whole number of this screen's pixels.
+  function fits(tall, dots) { return tall * (window.devicePixelRatio || 1) % dots === 0; }
 
-  function cover(row, id, tall) {
-    var it = { canvas: document.createElement("canvas"), img: new Image() };
-    var fit = size(tall), box = (row.dataset.cover || "80x120").split("x");      // its size when 120 tall
-    it.dot = tall / fit[0];
+  // A canvas for a cover, which is as many dots tall as the shelf's.
+  function cover(row, tall) {
+    var box = row.dataset.cover.split("x").map(Number), k = fits(TALL, 240) ? 2 : 1;      // its size when 120 tall
+    var it = { canvas: document.createElement("canvas"), img: null, x: 0, w: box[0] * k, h: box[1] * k, dot: tall / TALL / k };
     it.canvas.className = "cover";
-    it.canvas.style.width = box[0] * tall / 120 + "px";
-    it.canvas.style.height = box[1] * tall / 120 + "px";
-    it.img.onload = function () { paint(it); };
-    it.img.src = "/public/covers/" + row.dataset.slug + fit[1] + ".png?v=" + ENGRAVING + "-" + id;
+    it.canvas.style.width = it.w * it.dot + "px";
+    it.canvas.style.height = it.h * it.dot + "px";
     art.push(it);
-    return it.canvas;
+    return it;
   }
 
-  function start(picks) {
-    var rows = Array.prototype.slice.call(tbody.querySelectorAll(".xrow")).filter(function (r) { return picks[r.dataset.slug]; });
+  function start() {
+    var rows = Array.prototype.slice.call(tbody.querySelectorAll(".xrow[data-cover]"));
     if (!rows.length) return;
 
     colours();
@@ -69,7 +64,8 @@
       var spot = document.createElement("div");
       spot.className = "spot";
       spot.title = row.dataset.title;
-      spot.append(cover(row, picks[row.dataset.slug], TALL));
+      row.small = cover(row, TALL);
+      spot.append(row.small.canvas);
       // The same icons as in the table: reading or read, and the star.
       var icons = row.querySelectorAll("svg.mark");
       if (icons.length) {
@@ -78,6 +74,7 @@
         icons.forEach(function (icon) { tag.append(icon.cloneNode(true)); });
         spot.append(tag);
       }
+      spot.addEventListener("pointerdown", function () { large(row); }, { passive: true });
       spot.addEventListener("click", function () { open(row); });
       spot.addEventListener("mouseenter", function () { row.classList.add("is-near"); });
       spot.addEventListener("mouseleave", function () { row.classList.remove("is-near"); });
@@ -85,6 +82,35 @@
       row.addEventListener("mouseleave", function () { spot.classList.remove("is-near"); });
       row.spot = spot;
     });
+
+    var next = 0, books = side.dataset.books.split(",");
+    side.dataset[fits(TALL, 240) ? "medium" : "small"].split(" ").forEach(function (src, n) {
+      var sheet = new Image(), x = 0, its = rows.slice(next, next += Number(books[n])).map(function (r) { return r.small; });
+      its.forEach(function (it) { it.x = x; x += it.w; });
+      sheet.onload = function () { its.forEach(function (it) { it.img = sheet; paint(it); }); };
+      sheet.src = src;
+    });
+
+    // The large one, in the finest engraving that fits. Until it's here, the shelf's.
+    function large(row) {
+      var tall = wide.matches ? 480 : shelf.clientHeight >= 240 ? 240 : 120, all = row.big = row.big || {};
+      if (all[tall]) return all[tall];
+      var it = cover(row, tall), img = new Image(), dots = fits(tall, 480) ? 480 : fits(tall, 240) ? 240 : 120;
+      it.img = row.small.img; it.x = row.small.x;
+      paint(it);
+      img.onload = function () {
+        it.img = img; it.x = 0; it.w = img.naturalWidth; it.h = img.naturalHeight; it.dot = tall / dots;
+        paint(it);
+      };
+      img.src = "/public/covers/" + row.dataset.slug + { 480: "", 240: "-medium", 120: "-small" }[dots] + ".png?v=" + row.dataset.art;
+      return all[tall] = it.canvas;
+    }
+
+    // It's on its way as soon as you press, before you let go.
+    tbody.addEventListener("pointerdown", function (e) {
+      var row = e.target.closest(".xrow[data-cover]");
+      if (row) large(row);
+    }, { passive: true });
 
     // How many rows fit above the table. Beside it, the shelf wraps by itself.
     function lines() {
@@ -261,16 +287,14 @@
     }
 
     function show() {
-      var row = !away && tbody.querySelector(".xrow.is-open"), id = row && picks[row.dataset.slug];
+      var row = !away && tbody.querySelector(".xrow.is-open[data-cover]");
       still();
       from = pairs = null;
-      side.classList.toggle("is-open", !!id);
+      side.classList.toggle("is-open", !!row);
       front.textContent = "";
-      what.textContent = id ? row.dataset.title + " by " + row.dataset.author : many();
-      if (!id) return go("page");
-      var tall = wide.matches ? 480 : shelf.clientHeight >= 240 ? 240 : 120;
-      row.big = row.big || {};
-      front.append(row.big[tall] = row.big[tall] || cover(row, id, tall));
+      what.textContent = row ? row.dataset.title + " by " + row.dataset.author : many();
+      if (!row) return go("page");
+      front.append(large(row));
       // Close it, and the shelf is where the book stands.
       shelf.scrollLeft = row.spot.offsetLeft - (shelf.clientWidth - row.spot.offsetWidth) / 2;
     }
@@ -307,8 +331,5 @@
     show();
   }
 
-  fetch("/data/covers.json")
-    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(start)
-    .catch(function () {});      // the page works without them
+  start();
 })();

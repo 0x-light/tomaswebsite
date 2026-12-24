@@ -14,8 +14,9 @@
 
   // ── Themes ──
   // A random theme per visit, kept while you browse (and shared with any page
-  // reading the "theme" key). T, or the button in the top bar, moves to the next one;
-  // Shift+T goes back.
+  // reading the "theme" key). Each page picks it before it shows anything (page() in
+  // build_site.py, with this list). T, or the button in the top bar, moves to the next
+  // one; Shift+T goes back.
 
   var THEMES = [
     "light", "dark", "nocturne", "dawn", "moss", "glacial", "ember", "midnight", "fog", "alabaster",
@@ -54,15 +55,6 @@
     if (!btn) return;
     btn.title = "Theme: " + theme;
     btn.setAttribute("aria-label", "Theme: " + theme + ". Next theme");
-  }
-
-  function initialTheme() {
-    var stored = null;
-    try { stored = themeStore && themeStore.getItem("theme"); } catch (_e) {}
-    var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
-    if (stored && THEMES.indexOf(stored) !== -1 && !(nav && nav.type === "reload")) return stored;
-    var pool = THEMES.filter(function (t) { return t !== stored; });
-    return pool[Math.floor(Math.random() * pool.length)];
   }
 
   // The palm from the family crest, in the theme's colours. Also in public/favicon.svg.
@@ -309,6 +301,42 @@
 
   // ── Start ──
 
-  setTheme(initialTheme());
+  setTheme(root.className || "light");
   openFromHash();
+
+  // A page you come back to, or one the browser made ready, may have missed a new theme.
+  function catchUp() {
+    var now = null;
+    try { now = themeStore && themeStore.getItem("theme"); } catch (_e) {}
+    if (now && now !== theme) setTheme(now);
+  }
+  window.addEventListener("pageshow", function (e) { if (e.persisted) catchUp(); });
+  document.addEventListener("prerenderingchange", catchUp);
+
+  // ── The other pages, ready ──
+  // Once this one is done, the others are fetched with what they show first, so
+  // moving between them doesn't wait for the network. Browsers keep them for two
+  // minutes (_headers), so after that they're fetched again when you're back at it.
+
+  function get(url, how) { return fetch(url, Object.assign({ priority: "low" }, how)); }
+
+  function fetchPages(after) {
+    var last = 0;
+    try { last = Number(sessionStorage.getItem("fetched")); } catch (_e) { return; }
+    if (Date.now() - last < after || document.prerendering || (navigator.connection || {}).saveData) return;
+    sessionStorage.setItem("fetched", Date.now());
+    PAGES.filter(function (href) { return href !== location.pathname; }).forEach(function (href) {
+      get(href, { cache: "no-cache" }).then(function (r) { return r.text(); }).then(function (text) {
+        $$('script[src], link[rel="preload"]', new DOMParser().parseFromString(text, "text/html")).forEach(function (el) {
+          if (!el.media || matchMedia(el.media).matches) get(el.getAttribute("src") || el.getAttribute("href")).catch(function () {});
+        });
+      }).catch(function () {});
+    });
+  }
+
+  function whenDone() { setTimeout(fetchPages, 300, 60000); }
+  if (document.readyState === "complete") whenDone(); else window.addEventListener("load", whenDone);
+  ["touchstart", "pointermove", "keydown"].forEach(function (type) {
+    window.addEventListener(type, function () { fetchPages(100000); }, { passive: true });
+  });
 })();

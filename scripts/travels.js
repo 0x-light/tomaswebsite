@@ -684,7 +684,7 @@
   });
 
   // The page works without them, so they load on their own.
-  fetch("/data/flags.json")
+  fetch(box.dataset.shapes)
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(function (raw) {
       flags = raw;
@@ -692,7 +692,7 @@
     })
     .catch(function () {});
 
-  fetch("/data/world.json")
+  fetch(box.dataset.world)
     .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then(function (raw) {
       world = decode(raw);

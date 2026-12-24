@@ -16,6 +16,8 @@ import html
 import json
 import re
 import struct
+import subprocess
+import sys
 import unicodedata
 from datetime import date, timedelta
 from pathlib import Path
@@ -593,18 +595,44 @@ def pixels(name):
     return dots(MARKS[name].split())
 
 
-def books_table():
-    picks = json.loads((ROOT / "data/library.json").read_text())      # from /pick on the dev server
+def shelf_order():
+    """Every book, with the ones I've read and my favourites, from /pick on the dev server."""
+    picks = json.loads((ROOT / "data/library.json").read_text())
     read_ones, favourites = set(picks["read"]) - {slug(READING_NOW)}, set(picks["favourites"])
     assert read_ones | favourites <= {slug(b[0]) for b in BOOKS + OWNED}, "data/library.json has a book that isn't in the library"
     # On the shelf: the one I'm reading, my favourites, the others I've read, then the rest.
     shelf = sorted(BOOKS + OWNED, key=lambda b: (b[0] != READING_NOW, slug(b[0]) not in favourites, slug(b[0]) not in read_ones))
+    return shelf, read_ones, favourites
+
+
+def sheets():
+    """The shelf's covers, in the table's order, side by side in a few pictures: a first
+    one for what you see at once, then larger ones. Made again when a cover changes."""
+    slugs = [s for s in (slug(b[0]) for b in shelf_order()[0]) if (ROOT / f"public/covers/{s}-small.png").exists()]
+    counts = [min(24, len(slugs))]
+    while sum(counts) < len(slugs):
+        counts.append(min(34, len(slugs) - sum(counts)))
+    seen = hashlib.sha256((ROOT / "scripts/build_sheets.py").read_bytes())
+    for s in slugs:
+        for size in ("small", "medium"):
+            seen.update(s.encode() + (ROOT / f"public/covers/{s}-{size}.png").read_bytes())
+    folder, key = ROOT / "public/covers/sheets", seen.hexdigest()[:16]
+    counts = ",".join(map(str, counts))
+    if not (folder / "key.txt").exists() or (folder / "key.txt").read_text().strip() != key:
+        subprocess.run([sys.executable, "-I", ROOT / "scripts/build_sheets.py", key, counts, *slugs], check=True)
+    return counts, {size: [asset(f"/public/covers/sheets/{size}-{n}.png") for n in range(1, counts.count(",") + 2)] for size in ("small", "medium")}
+
+
+def books_table():
+    shelf, read_ones, favourites = shelf_order()
     rows = []
     for i, (title, year, author, *note) in enumerate(shelf):
         s = slug(title)
         read = s in read_ones
-        art = ROOT / f"public/covers/{s}-small.png"
-        size = ' data-cover="%dx%d"' % struct.unpack(">II", art.read_bytes()[16:24]) if art.exists() else ""
+        art, size = ROOT / f"public/covers/{s}-small.png", ""
+        if art.exists():
+            size = ' data-cover="%dx%d"' % struct.unpack(">II", art.read_bytes()[16:24])
+            size += f' data-art="{asset(f"/public/covers/{s}.png")[-6:]}"'      # changes with the cover
         star = s in favourites
         state = "reading" if title == READING_NOW else "read" if read else ""
         says = ", ".join(["Reading now"] * (state == "reading") + ["Read"] * read + ["Favourite"] * star)
@@ -642,8 +670,9 @@ def books_table():
 
 def covers_picture():
     """Filled in by library.js. The table says all of this too, so it's hidden from screen readers."""
+    counts, files = sheets()
     return (
-        '<div class="covers js-covers" aria-hidden="true"><div class="covers__art">'
+        f'<div class="covers js-covers" aria-hidden="true" data-books="{counts}" data-small="{" ".join(files["small"])}" data-medium="{" ".join(files["medium"])}"><div class="covers__art">'
         '<div class="covers__shelf"></div><div class="covers__front"></div></div>'
         f'<p class="covers__what">{len(BOOKS + OWNED)} books</p></div>'
     )
@@ -717,7 +746,7 @@ def places_table():
 
 def world_figure():
     return (
-        f'<div class="world js-world" data-flags="{asset("/public/flags.png")}">'
+        f'<div class="world js-world" data-flags="{asset("/public/flags.png")}" data-world="{asset("/data/world.json")}" data-shapes="{asset("/data/flags.json")}">'
         '<canvas class="world__canvas" role="img" aria-label="World map of the countries in the table on this page."></canvas>'
         '<div class="sort world__view" role="radiogroup" aria-label="View"><span class="sort__label">View</span>'
         '<button type="button" role="radio" aria-checked="true" data-view="globe">Globe</button>'
@@ -737,14 +766,35 @@ TRAVELS_BODY = (
 NAV = [("about", "About", "/"), ("work", "Work", "/work"), ("library", "Library", "/library"), ("travels", "Travels", "/travels"), ("contact", "Contact", "/contact")]
 
 
-def page(path, title, description, current, main, scripts=(), kind=""):
+def styles():
+    """Both style sheets, without comments. They go in the page itself: small enough, and it can be shown as soon as it arrives."""
+    css = "".join((ROOT / f"styles/{name}.css").read_text() for name in ("themes", "site"))
+    css = re.sub(r"\s+", " ", re.sub(r"/\*.*?\*/", "", css, flags=re.S))
+    return re.sub(r" ?([{};]) ?", r"\1", css).strip()
+
+
+# Screens whose pixels fit the larger engravings of the shelf's covers, and of the picture on About.
+SHELF_FINE = "(resolution: 2dppx) or (resolution: 4dppx)"
+ARMS_MEDIUM = "(resolution: 3dppx)"
+
+
+# In the order T goes through them.
+THEMES = re.findall(r'"([\w-]+)"', re.search(r"var THEMES = \[(.*?)\]", (ROOT / "scripts/site.js").read_text(), re.S)[1])
+assert set(THEMES) == {"light", *re.findall(r"^html\.([\w-]+)", (ROOT / "styles/themes.css").read_text(), re.M)}, "site.js and themes.css have different themes"
+
+
+def page(path, title, description, current, main, scripts=(), kind="", first=()):
+    """`first` are the pictures and data it draws first, as (address, screens), so they arrive with the scripts and not after."""
     current_attr = ' aria-current="page"'
     nav = "".join(
         f'<a class="chip" href="{href}"{current_attr if key == current else ""}>'
         f'<kbd>{n}</kbd><span class="chip__label">{label}</span></a>'
         for n, (key, label, href) in enumerate(NAV, 1)
     )
-    extra = "".join(f'\n  <script src="{asset(s)}" defer></script>' for s in scripts)
+    early = "".join(
+        f'\n  <link rel="preload" href="{href}" ' + ('as="fetch" crossorigin' if ".json" in href else 'as="image"') + (f' media="{screens}"' if screens else "") + " />"
+        for href, screens in first
+    ) + "".join(f'\n  <script src="{asset(s)}" defer></script>' for s in ("/scripts/site.js", *scripts))
     canonical = SITE + ("/" if path == "index" else "/" + path)
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -755,15 +805,21 @@ def page(path, title, description, current, main, scripts=(), kind=""):
   <meta name="description" content="{e(description)}" />
   <link rel="canonical" href="{canonical}" />
   <link rel="icon" href="/public/favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="{asset("/styles/themes.css")}" />
-  <link rel="stylesheet" href="{asset("/styles/site.css")}" />
+  <style>{styles()}</style>
   <script>
-    // Apply the visit's theme before first paint.
-    try {{
-      var t = sessionStorage.getItem("theme") || localStorage.getItem("theme");
-      if (t && t !== "light") document.documentElement.className = t;
-    }} catch (_e) {{}}
-  </script>
+    // The visit's theme, before anything shows: a random one, until you reload.
+    (function (all) {{
+      var t = null, nav = performance.getEntriesByType("navigation")[0];
+      try {{ t = sessionStorage.getItem("theme"); }} catch (_e) {{}}
+      if (all.indexOf(t) < 0 || nav && nav.type === "reload") {{
+        all = all.filter(function (name) {{ return name !== t; }});
+        t = all[Math.floor(Math.random() * all.length)];
+        try {{ sessionStorage.setItem("theme", t); }} catch (_e) {{}}
+      }}
+      if (t !== "light") document.documentElement.className = t;
+    }})("{" ".join(THEMES)}".split(" "));
+  </script>{early}
+  <script type="speculationrules">{{"prerender":[{{"where":{{"selector_matches":".nav a:not([aria-current])"}},"eagerness":"moderate"}}]}}</script>
 </head>
 <body>
   <header class="bar">
@@ -774,8 +830,6 @@ def page(path, title, description, current, main, scripts=(), kind=""):
   <main class="page{kind and " page--" + kind}">
 {main}
   </main>
-
-  <script src="{asset("/scripts/site.js")}" defer></script>{extra}
 </body>
 </html>
 """
@@ -851,6 +905,7 @@ PAGES = {
         "index", "Tomás Thor Palmeirim",
         "Works at Skiv, in Lisbon. Projects, books, and how to get in touch.",
         "about", about_body(), scripts=("/scripts/about.js",), kind="about",
+        first=[(asset(f"/public/{name}{size}.png"), screens) for name in ("cross", "crest") for size, screens in (("", f"not {ARMS_MEDIUM}"), ("-medium", ARMS_MEDIUM))],
     ),
     "work": page(
         "work", "Work · Tomás Thor Palmeirim", "Things Tomás Thor Palmeirim has worked on.",
@@ -858,11 +913,13 @@ PAGES = {
     ),
     "library": page(
         "library", "Library · Tomás Thor Palmeirim", "Books Tomás Thor Palmeirim owns or has read.",
-        "library", main_section("Library", books_table()) + covers_picture(), scripts=("/scripts/library.js",), kind="library",
+        "library", covers_picture() + main_section("Library", books_table()), scripts=("/scripts/library.js",), kind="library",
+        first=[(sheets()[1]["small"][0], f"not ({SHELF_FINE})"), (sheets()[1]["medium"][0], SHELF_FINE)],
     ),
     "travels": page(
         "travels", "Travels · Tomás Thor Palmeirim", "Places Tomás Thor Palmeirim has been.",
         "travels", TRAVELS_BODY, scripts=("/scripts/globe.js", "/scripts/travels.js"), kind="travels",
+        first=[(asset("/data/world.json"), ""), (asset("/public/flags.png"), "")],
     ),
     "contact": page(
         "contact", "Contact · Tomás Thor Palmeirim", "How to reach Tomás Thor Palmeirim.",
@@ -873,7 +930,7 @@ PAGES = {
             '<li><button class="js-copy" type="button"><span class="links__icon" aria-hidden="true">→</span><span class="js-copy-label">Copy my email address</span></button></li>'
             '<li><a href="https://x.com/0x_light" target="_blank" rel="noopener noreferrer"><span class="links__icon" aria-hidden="true">→</span><span>Follow me on X</span></a></li>'
             "</ul>",
-        ) + RAVEN, scripts=("/scripts/raven.js",), kind="contact",
+        ) + RAVEN, scripts=("/scripts/raven.js",), kind="contact", first=[(asset("/public/raven.png"), "")],
     ),
     "dia": page(
         "dia", "Dia · Notes, tasks, and calendar",

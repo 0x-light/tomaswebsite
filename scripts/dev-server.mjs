@@ -90,7 +90,8 @@ async function saveBooks(req, res) {
   }
 }
 
-// The picker sends an engraved cover in three sizes; they're saved for /library.
+// The picker sends an engraved cover in three sizes; they're saved for /library,
+// which shows them once build_site.py has run.
 // Your own images are kept in downloads/covers, which git ignores, so they can
 // be engraved again.
 async function saveCover(req, res) {
