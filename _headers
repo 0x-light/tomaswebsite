@@ -1,6 +1,7 @@
-# How long browsers keep things. Addresses with ?v= change with the file, so those can be
-# kept long; stale-while-revalidate shows the old one while it checks for a new one.
-# Pages are kept just long enough to be ready when you tap them (fetchPages in site.js).
+# How long things are kept. Pages, which have their styles and scripts in them, just long
+# enough to be ready when you tap them (fetchPages in site.js). Browsers keep the rest, and
+# show the old one while they check for a new one. Cloudflare keeps none of it: for a moment
+# after a publish it can get the old file at a new address, and would go on serving that.
 /
   Cache-Control: public, max-age=120
 /work
@@ -13,9 +14,13 @@
   Cache-Control: public, max-age=120
 /scripts/*
   Cache-Control: public, max-age=14400, stale-while-revalidate=31536000
+  Cloudflare-CDN-Cache-Control: no-store
 /styles/*
   Cache-Control: public, max-age=14400, stale-while-revalidate=31536000
+  Cloudflare-CDN-Cache-Control: no-store
 /data/*
   Cache-Control: public, max-age=14400, stale-while-revalidate=31536000
+  Cloudflare-CDN-Cache-Control: no-store
 /public/*
-  Cache-Control: public, max-age=2592000, stale-while-revalidate=31536000
+  Cache-Control: public, max-age=14400, stale-while-revalidate=31536000
+  Cloudflare-CDN-Cache-Control: no-store

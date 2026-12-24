@@ -7,8 +7,8 @@ Edit the lists (projects, books) or a page's copy here, then run:
 
 It writes index.html, work.html, library.html, travels.html, contact.html, the Dia pages,
 medici.html, and 404.html at the repo root. Styles live in styles/site.css,
-behaviour in scripts/site.js; run this after changing them too, so browsers
-fetch them again. The writing/ pages are not generated.
+behaviour in scripts/site.js. Both go in the pages themselves, so run this after
+changing them too. The writing/ pages are not generated.
 """
 
 import hashlib
@@ -773,6 +773,16 @@ def styles():
     return re.sub(r" ?([{};]) ?", r"\1", css).strip()
 
 
+def script(name):
+    """A script in the page itself, without comments, so the two always match. For a moment after a publish,
+    Cloudflare can answer a new address with the old file, and keep it. Medici's is too large, and rarely changes."""
+    code = (ROOT / f"scripts/{name}.js").read_text()
+    if len(code) > 60000:
+        return f'\n  <script src="{asset(f"/scripts/{name}.js")}" defer></script>'
+    assert "</script" not in code and "<!--" not in code, f"{name}.js can't go in a page"
+    return "\n  <script>\n" + re.sub(r"^[ \t]*//.*\n", "", code, flags=re.M).strip() + "\n  </script>"
+
+
 # Screens whose pixels fit the larger engravings of the shelf's covers, and of the picture on About.
 SHELF_FINE = "(resolution: 2dppx) or (resolution: 4dppx)"
 ARMS_MEDIUM = "(resolution: 3dppx)"
@@ -784,7 +794,7 @@ assert set(THEMES) == {"light", *re.findall(r"^html\.([\w-]+)", (ROOT / "styles/
 
 
 def page(path, title, description, current, main, scripts=(), kind="", first=()):
-    """`first` are the pictures and data it draws first, as (address, screens), so they arrive with the scripts and not after."""
+    """`first` are the pictures and data it draws first, as (address, screens), so they arrive with the page and not after."""
     current_attr = ' aria-current="page"'
     nav = "".join(
         f'<a class="chip" href="{href}"{current_attr if key == current else ""}>'
@@ -794,7 +804,7 @@ def page(path, title, description, current, main, scripts=(), kind="", first=())
     early = "".join(
         f'\n  <link rel="preload" href="{href}" ' + ('as="fetch" crossorigin' if ".json" in href else 'as="image"') + (f' media="{screens}"' if screens else "") + " />"
         for href, screens in first
-    ) + "".join(f'\n  <script src="{asset(s)}" defer></script>' for s in ("/scripts/site.js", *scripts))
+    )
     canonical = SITE + ("/" if path == "index" else "/" + path)
     return f"""<!DOCTYPE html>
 <html lang="en">
@@ -829,7 +839,7 @@ def page(path, title, description, current, main, scripts=(), kind="", first=())
 
   <main class="page{kind and " page--" + kind}">
 {main}
-  </main>
+  </main>{"".join(map(script, ("site", *scripts)))}
 </body>
 </html>
 """
@@ -904,21 +914,21 @@ PAGES = {
     "index": page(
         "index", "Tomás Thor Palmeirim",
         "Works at Skiv, in Lisbon. Projects, books, and how to get in touch.",
-        "about", about_body(), scripts=("/scripts/about.js",), kind="about",
+        "about", about_body(), scripts=("about",), kind="about",
         first=[(asset(f"/public/{name}{size}.png"), screens) for name in ("cross", "crest") for size, screens in (("", f"not {ARMS_MEDIUM}"), ("-medium", ARMS_MEDIUM))],
     ),
     "work": page(
         "work", "Work · Tomás Thor Palmeirim", "Things Tomás Thor Palmeirim has worked on.",
-        "work", main_section("Work", work_table()) + tokens_picture(), scripts=("/scripts/work.js",), kind="work",
+        "work", main_section("Work", work_table()) + tokens_picture(), scripts=("work",), kind="work",
     ),
     "library": page(
         "library", "Library · Tomás Thor Palmeirim", "Books Tomás Thor Palmeirim owns or has read.",
-        "library", covers_picture() + main_section("Library", books_table()), scripts=("/scripts/library.js",), kind="library",
+        "library", covers_picture() + main_section("Library", books_table()), scripts=("library",), kind="library",
         first=[(sheets()[1]["small"][0], f"not ({SHELF_FINE})"), (sheets()[1]["medium"][0], SHELF_FINE)],
     ),
     "travels": page(
         "travels", "Travels · Tomás Thor Palmeirim", "Places Tomás Thor Palmeirim has been.",
-        "travels", TRAVELS_BODY, scripts=("/scripts/globe.js", "/scripts/travels.js"), kind="travels",
+        "travels", TRAVELS_BODY, scripts=("globe", "travels"), kind="travels",
         first=[(asset("/data/world.json"), ""), (asset("/public/flags.png"), "")],
     ),
     "contact": page(
@@ -930,7 +940,7 @@ PAGES = {
             '<li><button class="js-copy" type="button"><span class="links__icon" aria-hidden="true">→</span><span class="js-copy-label">Copy my email address</span></button></li>'
             '<li><a href="https://x.com/0x_light" target="_blank" rel="noopener noreferrer"><span class="links__icon" aria-hidden="true">→</span><span>Follow me on X</span></a></li>'
             "</ul>",
-        ) + RAVEN, scripts=("/scripts/raven.js",), kind="contact", first=[(asset("/public/raven.png"), "")],
+        ) + RAVEN, scripts=("raven",), kind="contact", first=[(asset("/public/raven.png"), "")],
     ),
     "dia": page(
         "dia", "Dia · Notes, tasks, and calendar",
@@ -950,7 +960,7 @@ PAGES = {
         "work",
         intro("Medici", "Web tool", ["Saves full-resolution images from zoomable web viewers. Paste the page or the image manifest."])
         + MEDICI_TOOL,
-        scripts=("/scripts/medici.js",),
+        scripts=("medici",),
     ),
     "404": page(
         "404", "Not found · Tomás Thor Palmeirim", "This page doesn't exist.", "",

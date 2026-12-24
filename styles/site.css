@@ -462,9 +462,10 @@ kbd {
 .covers.is-open .covers__front { display: grid; }
 .covers__what { height: var(--lh); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
-.spot { display: grid; cursor: pointer; }      /* the icons lie on the cover; positioned, each would cost a layer as the shelf moves */
+.spot { display: grid; cursor: pointer; }      /* not positioned: each would cost a layer as the shelf moves */
 .spot > * { grid-area: 1 / 1; }
 .spot__marks {
+  position: relative;       /* or iOS 26 draws the cover over them */
   place-self: start end;
   display: flex;
   gap: 4px;
