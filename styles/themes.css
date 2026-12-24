@@ -454,11 +454,6 @@ html.neuromancer {
   --text: #ff40a0; --text-rgb: 255,64,160;
 }
 
-html.tardis {
-  --bg: #002060;
-  --text: #f8e850; --text-rgb: 248,232,80;
-}
-
 html.deathstar {
   --bg: #101418;
   --text: #90a0a8; --text-rgb: 144,160,168;

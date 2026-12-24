@@ -27,7 +27,7 @@
     "indigo", "trs80", "radar", "atarist", "lisa", "fairlight", "sharp", "tektronix", "thomson", "plato",
     "bbcmicro", "kaypro", "wang", "amstrad", "coco", "osborne", "adm3a", "sparc", "ti99", "apollo",
     "olivetti", "heathkit", "hal", "nostromo", "tron", "matrix", "lcars", "blade", "wargames", "alien",
-    "robocop", "neuromancer", "tardis", "deathstar", "predator", "oblivion", "fallout", "akira", "cowboy", "jarvis",
+    "robocop", "neuromancer", "deathstar", "predator", "oblivion", "fallout", "akira", "cowboy", "jarvis",
     "westworld", "shodan"
   ];
 

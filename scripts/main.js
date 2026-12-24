@@ -21,7 +21,7 @@
     "osborne", "adm3a", "sparc", "ti99",
     "apollo", "olivetti", "heathkit", "hal", "nostromo",
     "tron", "matrix", "lcars", "blade", "wargames",
-    "alien", "robocop", "neuromancer", "tardis", "deathstar",
+    "alien", "robocop", "neuromancer", "deathstar",
     "predator", "oblivion", "fallout", "akira", "cowboy",
     "jarvis", "westworld", "shodan"
   ];
