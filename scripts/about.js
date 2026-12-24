@@ -27,7 +27,6 @@
       }
       g.putImageData(px, 0, 0);
     });
-    arms.classList.add("is-ready");
   }
 
   // The finer of the two whose dots are a whole number of this screen's pixels.

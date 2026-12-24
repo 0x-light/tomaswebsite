@@ -42,7 +42,6 @@
   var cam = { lon: START.lon, lat: START.lat, zoom: START.zoom };
   var aim = { lon: START.lon, lat: START.lat, zoom: START.zoom };
   var trip = null;     // the move to a country or continent
-  var spin = null;     // the turn as the page opens
   var idle = false;    // drifting, until someone uses the globe or the table
   var over = false;    // pointing at the globe holds it still
   var glide = null;    // degrees per ms left over after a drag
@@ -435,31 +434,22 @@
     var jump = still.matches, drift = idle && !over && !jump && view === "globe";
     if (drift) { aim.lon += DRIFT * dt; cam.lon += DRIFT * dt; }
 
-    if (spin && !jump) {
-      if (!spin.t0) spin.t0 = now;
-      var t = Math.min(1, (now - spin.t0) / 2600);
-      cam.lon = aim.lon - 230 * Math.pow(1 - t, 4);
-      cam.lat = aim.lat;
-      if (t === 1) spin = null;
-      moving = true;
-    } else {
-      if (glide) {
-        if (jump || !Globe.coast(cam, glide, dt)) glide = null;
-        aim.lon = cam.lon; aim.lat = cam.lat;
-      }
-      // Each move ends at a set time. Easing in forever would leave the grid
-      // shimmering long after the globe looks still.
-      if (trip) {
-        trip.t = jump ? 1 : Math.min(1, trip.t + dt / trip.ms);
-        var k = 1 - Math.pow(1 - trip.t, 3), zoom = trip.zoom + (aim.zoom - trip.zoom) * k;
-        cam.lon = trip.lon + trip.dLon * k; cam.lat = trip.lat + trip.dLat * k;
-        // On a long one, pull back on the way and close in on arrival.
-        cam.zoom = zoom - (zoom - 1) * trip.back * Math.sin(Math.PI * k);
-        if (trip.t === 1) { cam.lon = aim.lon; cam.zoom = aim.zoom; trip = null; }
-        moving = true;
-      }
-      if (glide) moving = true;
+    if (glide) {
+      if (jump || !Globe.coast(cam, glide, dt)) glide = null;
+      aim.lon = cam.lon; aim.lat = cam.lat;
     }
+    // Each move ends at a set time. Easing in forever would leave the grid
+    // shimmering long after the globe looks still.
+    if (trip) {
+      trip.t = jump ? 1 : Math.min(1, trip.t + dt / trip.ms);
+      var k = 1 - Math.pow(1 - trip.t, 3), zoom = trip.zoom + (aim.zoom - trip.zoom) * k;
+      cam.lon = trip.lon + trip.dLon * k; cam.lat = trip.lat + trip.dLat * k;
+      // On a long one, pull back on the way and close in on arrival.
+      cam.zoom = zoom - (zoom - 1) * trip.back * Math.sin(Math.PI * k);
+      if (trip.t === 1) { cam.lon = aim.lon; cam.zoom = aim.zoom; trip = null; }
+      moving = true;
+    }
+    if (glide) moving = true;
 
     var goal = view === "map" ? 1 : 0;
     if (mix !== goal) {
@@ -491,7 +481,7 @@
   }
 
   function look(to) {
-    spin = null; glide = null;
+    glide = null;
     aim = { lon: to.lon, lat: Math.max(-70, Math.min(70, to.lat)), zoom: to.zoom };
     var dLon = turn(cam.lon, aim.lon), dLat = aim.lat - cam.lat, far = Math.hypot(dLon, dLat);
     trip = {
@@ -576,7 +566,7 @@
     drag.x = e.clientX; drag.y = e.clientY;
     if (view === "map" || drag.moved < 4) return;
     var per = 1 / (globe.frame().r * RAD);
-    spin = null; glide = null; hover = null; idle = false; trip = null;
+    glide = null; hover = null; idle = false; trip = null;
     canvas.style.cursor = "grabbing";
     cam.lon -= dx * per; cam.lat = Math.max(-80, Math.min(80, cam.lat + dy * per));
     aim.lon = cam.lon; aim.lat = cam.lat; aim.zoom = cam.zoom;
@@ -722,7 +712,7 @@
       resize();
       var opened = document.querySelector(".xrow.is-open");
       if (opened) select(byRow(opened));
-      else if (!still.matches) { spin = {}; idle = true; wake(); }
+      else idle = true;
     })
     // Without the data there's nothing to draw. The table says it all anyway.
     .catch(function () { box.hidden = true; });

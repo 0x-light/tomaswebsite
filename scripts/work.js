@@ -8,7 +8,6 @@
   var box = document.querySelector(".js-tokens");
   if (!box) return;
   var canvas = box.querySelector("canvas"), art = canvas.parentNode, wide = matchMedia("(min-width: 1100px)"), say = box.querySelector("figcaption"), ctx = canvas.getContext("2d");
-  var still = matchMedia("(prefers-reduced-motion: reduce)");
   var DAYS = canvas.dataset.days.split(",").map(Number), START = Date.parse(canvas.dataset.start), title = say.innerHTML;
   var MOST = Math.max.apply(null, DAYS);
 
@@ -16,12 +15,7 @@
   // screens it's as tall as fills the height the picture gets on every page.
   var WIDE = 2, TALL = 10, WEEKS = Math.ceil(DAYS.length / 7), W = WEEKS * (WIDE + 1) - 1, H = 7 * (TALL + 1) - 1;
   var cell = 0, across = 0, down = 0;      // a cell, and from one day to the next, in device pixels
-  var from = 0, due = false, near = -1;
-
-  function noise(x, y) {
-    var n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-    return n - Math.floor(n);
-  }
+  var due = false, near = -1;
 
   // Cells are a whole number of device pixels, so they stay crisp. What that
   // leaves over goes between the days, so the picture still fills its column.
@@ -44,10 +38,8 @@
     requestAnimationFrame(draw);
   }
 
-  function draw(t) {
+  function draw() {
     due = false;
-    if (!from) from = t;
-    var moving = false;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = getComputedStyle(box).color;
     DAYS.forEach(function (tokens, n) {
@@ -57,17 +49,11 @@
         return;
       }
       var full = tokens ? 0.28 + 0.72 * Math.sqrt(tokens / MOST) : 0.14;
+      var side = Math.min(cell - 1, Math.max(1, Math.round(full * cell))), edge = (cell - side) >> 1;
       for (var j = 0; j < TALL; j++) for (var i = 0; i < WIDE; i++) {
-        // They fill in from left to right as the page opens.
-        var k = still.matches ? 1 : Math.max(0, Math.min(1, (t - from - (week * 3 + i) * 4 - noise(week * 3 + i, n % 7 * 11 + j) * 160) / 300));
-        if (k < 1) moving = true;
-        if (!k) continue;
-        var side = Math.min(cell - 1, Math.max(1, Math.round(full * (1 - Math.pow(1 - k, 3)) * cell)));
-        var edge = (cell - side) >> 1;
         ctx.fillRect(x + i * cell + edge, y + j * cell + edge, side, side);
       }
     });
-    if (moving) wake();
   }
 
   function many(tokens) {

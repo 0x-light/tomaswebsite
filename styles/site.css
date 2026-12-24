@@ -30,8 +30,7 @@
   --above: calc(var(--lh) / 2);
   --bar: calc(var(--above) + var(--lh) * 1.5 + var(--pad-y) * 2);
 
-  /* On wide screens the globes on / and /travels are the same size, in the same
-     place, and as tall as fits without scrolling. */
+  /* On wide screens the globe is as tall as fits without scrolling. */
   --globe: max(320px, calc(100vh - var(--lh) * 9.5 - var(--pad-y) * 4));
 
   /* On small ones every picture is as tall as two rows of covers, which come in
@@ -62,7 +61,7 @@ body {
   background: var(--bg);
   color: var(--text);
   /* dvh is the visible height; on iOS, vh includes the area under the
-     toolbars, which pushes the footer below the fold. */
+     toolbars, which makes a short page scroll. */
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
@@ -137,9 +136,9 @@ h1, h2 { font: inherit; }
   top: 0;
   z-index: 2;
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 0 3ch;
+  align-items: flex-start;
+  gap: 1ch;
   padding: var(--above) var(--edge) calc(var(--lh) / 2);
   background: var(--bg);      /* across the whole page, so everything scrolls under it at the same line */
 }
@@ -272,8 +271,8 @@ kbd {
 }
 
 /* Easier to tap than it looks. */
-.nav .chip { position: relative; }
-.nav .chip::before { content: ""; position: absolute; inset: -12px -0.25ch; }
+.bar .chip { position: relative; }
+.bar .chip::before { content: ""; position: absolute; inset: -12px -0.25ch; }
 
 .chip__label {
   padding: var(--pad-y) var(--pad-x);
@@ -282,12 +281,10 @@ kbd {
 }
 
 .chip:focus-visible kbd,
-.foot__set:focus-visible kbd,
 .nav .chip[aria-current="page"] .chip__label { background: var(--text); color: var(--bg); }
 
 @media (hover: hover) {
-  .chip:hover kbd,
-  .foot__set:hover kbd { background: var(--text); color: var(--bg); }
+  .chip:hover kbd { background: var(--text); color: var(--bg); }
 }
 
 .hint { color: var(--muted); }
@@ -433,7 +430,7 @@ kbd {
 
 @media (min-width: 1100px) {
   .travels { grid-area: 1 / 1; }
-  /* Sticks exactly where it starts, and is short enough to clear the footer,
+  /* Sticks exactly where it starts, and is short enough to fit in the window,
      so it never moves while the table scrolls. */
   .world { grid-area: 1 / 2; padding: 0 2ch; }
   .world__view { justify-content: center; }
@@ -466,7 +463,6 @@ kbd {
 .covers__row { display: flex; gap: 8px; width: max-content; padding: 0 var(--edge); }
 .covers__front { display: none; place-content: center; cursor: pointer; }
 .covers.is-open .covers__front { display: grid; }
-.covers__front .cover { animation: engrave 0.4s steps(24); }
 .covers__what { height: var(--lh); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 .spot { position: relative; cursor: pointer; }
@@ -495,10 +491,6 @@ kbd {
   .covers__what { display: none; }
 }
 
-/* Printed a few lines at a time, from the top. */
-@keyframes engrave { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
-@media (prefers-reduced-motion: reduce) { .covers__front .cover { animation: none; } }
-
 /* ── About ── */
 
 .page--about p { text-wrap: pretty; }      /* no word alone on the last line */
@@ -515,10 +507,8 @@ kbd {
   height: var(--tall);
   margin: var(--spare) 0 calc(var(--spare) + var(--lh) / 2);
 }
-.arms__pair.is-ready { animation: engrave 0.4s steps(24); }
 .arms__pair canvas { width: calc(var(--tall) * var(--ratio)); height: var(--tall); image-rendering: pixelated; }
 @media (max-height: 499.98px) { .arms__pair { --tall: 120px; } }
-@media (prefers-reduced-motion: reduce) { .arms__pair.is-ready { animation: none; } }
 
 @media (min-width: 1100px) { .arms__pair { --tall: 480px; justify-content: start; margin: 0; } }
 @media (min-width: 1100px) and (max-width: 1239.98px) { .arms__pair { --tall: 360px; } }
@@ -665,22 +655,6 @@ kbd {
   font: inherit;
 }
 
-/* ── Footer ── */
-
-.foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 2ch;
-  max-width: calc(var(--measure) + var(--edge) * 2);
-  padding: var(--lh) var(--edge) max(var(--lh), var(--above));
-  color: var(--muted);
-}
-
-.foot__tools { display: flex; flex-wrap: wrap; gap: calc(var(--lh) / 3) 3ch; }
-.foot__set { display: inline-flex; align-items: center; gap: 1ch; }
-.foot__set > span:last-child { color: var(--text); }
-
 /* ── Small screens ── */
 
 @media (max-width: 720px) {
@@ -692,8 +666,9 @@ kbd {
   .medici-stats > div:nth-child(n + 3) { border-top: 1px solid var(--rule); }
 }
 
-/* So the menu fits on one line. */
-@media (max-width: 339px) { .nav { gap: calc(var(--lh) / 3) 0.5ch; } }
+/* So the top bar fits on one line. */
+@media (max-width: 359px) { .bar { gap: 0.5ch; } .nav { gap: calc(var(--lh) / 3) 0.5ch; } }
+@media (max-width: 339px) { .bar .chip__label { padding-inline: 2px; } }
 
 @media (max-width: 520px) {
   .col-author { display: none; }

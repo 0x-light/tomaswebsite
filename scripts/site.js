@@ -14,7 +14,7 @@
 
   // ── Themes ──
   // A random theme per visit, kept while you browse (and shared with any page
-  // reading the "theme" key). T, or the footer button, moves to the next one;
+  // reading the "theme" key). T, or the button in the top bar, moves to the next one;
   // Shift+T goes back.
 
   var THEMES = [
@@ -44,7 +44,6 @@
     THEMES.forEach(function (t) { root.classList.remove(t); });
     if (name !== "light") root.classList.add(name);
     favicon();
-    $$(".js-theme-name").forEach(function (el) { el.textContent = name; });
     return name;
   }
 
@@ -52,7 +51,9 @@
     theme = applyTheme(name);
     try { if (themeStore) themeStore.setItem("theme", theme); } catch (_e) {}
     var btn = $(".js-theme");
-    if (btn) btn.setAttribute("aria-label", "Theme: " + theme + ". Next theme");
+    if (!btn) return;
+    btn.title = "Theme: " + theme;
+    btn.setAttribute("aria-label", "Theme: " + theme + ". Next theme");
   }
 
   function initialTheme() {

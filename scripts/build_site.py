@@ -569,6 +569,18 @@ MARKS = {
 ..#######..
 ..###.###..
 .##.....##.""",
+    "theme": """
+...#####...
+.#####..##.
+.#####...#.
+######....#
+######....#
+######....#
+######....#
+######....#
+.#####...#.
+.#####..##.
+...#####...""",
 }
 
 
@@ -756,17 +768,12 @@ def page(path, title, description, current, main, scripts=(), kind=""):
 <body>
   <header class="bar">
     <nav class="nav" aria-label="Pages">{nav}</nav>
+    <button class="chip js-theme" type="button" aria-label="Next theme"><kbd>T</kbd><span class="chip__label">{pixels("theme")}</span></button>
   </header>
 
   <main class="page{kind and " page--" + kind}">
 {main}
   </main>
-
-  <footer class="foot">
-    <span class="foot__tools">
-      <button class="foot__set js-theme" type="button"><span class="chip"><kbd>T</kbd><span class="chip__label">Theme</span></span><span class="js-theme-name">light</span></button>
-    </span>
-  </footer>
 
   <script src="{asset("/scripts/site.js")}" defer></script>{extra}
 </body>
