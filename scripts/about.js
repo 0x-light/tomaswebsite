@@ -7,6 +7,7 @@
 
   var arms = document.querySelector(".js-arms");
   if (!arms) return;
+  var shown = false;
   var plates = [].map.call(arms.children, function (cv) { return { cv: cv, img: null }; });
 
   function rgb(colour) { return colour.match(/[\d.]+/g).map(Number); }
@@ -27,6 +28,8 @@
       }
       g.putImageData(px, 0, 0);
     });
+    if (!shown) Fill.uncover(arms.parentNode, arms, Promise.resolve());
+    shown = true;
   }
 
   // The finer of the two whose dots are a whole number of this screen's pixels.

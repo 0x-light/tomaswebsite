@@ -850,19 +850,19 @@ PAGES = {
     "index": page(
         "index", "Tomás Thor Palmeirim",
         "Works at Skiv, in Lisbon. Projects, books, and how to get in touch.",
-        "about", about_body(), scripts=("/scripts/about.js",), kind="about",
+        "about", about_body(), scripts=("/scripts/fill.js", "/scripts/about.js"), kind="about",
     ),
     "work": page(
         "work", "Work · Tomás Thor Palmeirim", "Things Tomás Thor Palmeirim has worked on.",
-        "work", main_section("Work", work_table()) + tokens_picture(), scripts=("/scripts/work.js",), kind="work",
+        "work", main_section("Work", work_table()) + tokens_picture(), scripts=("/scripts/fill.js", "/scripts/work.js"), kind="work",
     ),
     "library": page(
         "library", "Library · Tomás Thor Palmeirim", "Books Tomás Thor Palmeirim owns or has read.",
-        "library", main_section("Library", books_table()) + covers_picture(), scripts=("/scripts/library.js",), kind="library",
+        "library", main_section("Library", books_table()) + covers_picture(), scripts=("/scripts/fill.js", "/scripts/library.js"), kind="library",
     ),
     "travels": page(
         "travels", "Travels · Tomás Thor Palmeirim", "Places Tomás Thor Palmeirim has been.",
-        "travels", TRAVELS_BODY, scripts=("/scripts/globe.js", "/scripts/travels.js"), kind="travels",
+        "travels", TRAVELS_BODY, scripts=("/scripts/fill.js", "/scripts/globe.js", "/scripts/travels.js"), kind="travels",
     ),
     "contact": page(
         "contact", "Contact · Tomás Thor Palmeirim", "How to reach Tomás Thor Palmeirim.",
@@ -873,7 +873,7 @@ PAGES = {
             '<li><button class="js-copy" type="button"><span class="links__icon" aria-hidden="true">→</span><span class="js-copy-label">Copy my email address</span></button></li>'
             '<li><a href="https://x.com/0x_light" target="_blank" rel="noopener noreferrer"><span class="links__icon" aria-hidden="true">→</span><span>Follow me on X</span></a></li>'
             "</ul>",
-        ) + RAVEN, scripts=("/scripts/raven.js",), kind="contact",
+        ) + RAVEN, scripts=("/scripts/fill.js", "/scripts/raven.js"), kind="contact",
     ),
     "dia": page(
         "dia", "Dia · Notes, tasks, and calendar",
